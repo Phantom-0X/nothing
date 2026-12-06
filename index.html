@@ -81,10 +81,13 @@
 
     enterBtn.addEventListener("click", function () {
 
-      // Start music directly inside the user's click event.
-      music1.volume = 1;
+  
+      // Restart music1 from the beginning on ENTER.
+music1.pause();
+music1.currentTime = 0;
+music1.volume = 1;
 
-      const playPromise = music1.play();
+const playPromise = music1.play();
 
       // Open Page 1 without destroying the homepage audio.
       pageFrame.src = "h.html";
