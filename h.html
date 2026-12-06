@@ -1,0 +1,1874 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#050103" />
+<title>MAD4HER · Heart Snow</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Instrument+Serif:ital@0;1&family=Great+Vibes&family=Syne:wght@700;800&display=swap" rel="stylesheet" />
+<style>
+  /*
+    Palette
+    void   #050103  warm black the scene sits in
+    garnet #ff1e42  the heart (changes with the dots in the dock)
+    blush  #fff1f3  text on dark
+    frost  #cfe0ff  the snow, deliberately cold against the warm heart
+  */
+  :root {
+    --void: #050103;
+    --dusk: #130207;
+    --accent: #ff1e42;
+    --blush: #fff1f3;
+    --blush-dim: rgba(255, 205, 214, 0.66);
+    --glass: rgba(18, 6, 10, 0.62);
+    --glass-line: rgba(255, 110, 135, 0.24);
+    --pulse: 0.88s;
+    --safe-b: env(safe-area-inset-bottom, 0px);
+    --safe-t: env(safe-area-inset-top, 0px);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: radial-gradient(circle at 50% 46%, var(--dusk) 0%, #090104 50%, var(--void) 100%);
+    color: var(--blush);
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    user-select: none; -webkit-user-select: none;
+    touch-action: none;
+  }
+
+  /* Warm halo behind the heart, breathes with the BPM */
+  .halo {
+    position: fixed; left: 0; right: 0; top: 47%; height: 0;
+    display: flex; justify-content: center; align-items: center;
+    pointer-events: none; z-index: 0; opacity: 0;
+  }
+  .halo i {
+    position: absolute; border-radius: 50%;
+    width: min(84vw, 72vh, 640px); aspect-ratio: 1;
+    background: radial-gradient(circle, color-mix(in srgb, var(--accent) 26%, transparent) 0%,
+      color-mix(in srgb, var(--accent) 11%, transparent) 38%, transparent 72%);
+    filter: blur(26px);
+    will-change: transform, opacity;
+  }
+
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  /* 3D constellation layer: black background + screen blending = only the light remains */
+  #space { z-index: 1; opacity: 0; mix-blend-mode: screen; pointer-events: auto; touch-action: none; }
+  #glow  { z-index: 1; filter: blur(14px) brightness(1.7); mix-blend-mode: screen; pointer-events: none; }
+  #heart { z-index: 2; pointer-events: none; }
+  #snow  { z-index: 3; pointer-events: none; }
+
+  .vignette {
+    position: fixed; inset: 0; z-index: 4; pointer-events: none;
+    background: radial-gradient(circle at 50% 48%, transparent 42%, rgba(3, 0, 1, .78) 100%);
+  }
+
+  /* Aurora: two huge, very faint colour washes drifting behind everything */
+  .aurora { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; opacity: 0; transition: opacity 3.2s ease; }
+  .lit .aurora { opacity: 1; }
+  .aurora i { position: absolute; border-radius: 50%; will-change: transform; }
+  .aurora i:nth-child(1) { left: -30%; top: -22%; width: 110vmax; height: 70vmax;
+    background: radial-gradient(closest-side, rgba(104, 42, 196, .26), rgba(104, 42, 196, 0));
+    animation: aurA 34s ease-in-out infinite alternate; }
+  .aurora i:nth-child(2) { right: -34%; top: 8%; width: 100vmax; height: 62vmax;
+    background: radial-gradient(closest-side, rgba(255, 64, 138, .13), rgba(255, 64, 138, 0));
+    animation: aurB 41s ease-in-out infinite alternate; }
+  @keyframes aurA { from { transform: translate3d(0,0,0) scale(1); } to { transform: translate3d(9%,6%,0) scale(1.12); } }
+  @keyframes aurB { from { transform: translate3d(0,0,0) scale(1.05); } to { transform: translate3d(-8%,-5%,0) scale(.94); } }
+  .paused .aurora i { animation-play-state: paused; }
+
+  /* The name that the heartbeat line spells out under the heart (letters are driven from JS) */
+  .name { position: fixed; left: 50%; top: 72%; z-index: 6; transform: translateX(-50%); width: min(94vw, 680px);
+    text-align: center; pointer-events: none; }
+  .name h1 {
+    position: relative; display: inline-block; font-family: 'Great Vibes', 'Instrument Serif', Georgia, cursive;
+    font-weight: 400; font-size: var(--name-size, 56px); line-height: 1.12; letter-spacing: 0;
+    color: #fff3f6; white-space: nowrap; will-change: transform;
+  }
+  .name .l {
+    display: inline-block; opacity: 0; will-change: transform, opacity, filter;
+    text-shadow: 0 0 calc(8px + var(--g, 0) * 18px) color-mix(in srgb, var(--accent) 80%, transparent),
+                 0 0 38px color-mix(in srgb, var(--accent) 55%, transparent),
+                 0 2px 14px rgba(0, 0, 0, .55);
+  }
+  .name .l.sp { width: .28em; }
+
+  /* The optional whisper: appears once, after a good while of heartbeats, and leaves on its own */
+  .whisper {
+    position: fixed; left: 50%; top: 22%; z-index: 6; transform: translateX(-50%); width: min(80vw, 420px);
+    text-align: center; pointer-events: none; opacity: 0; transition: opacity 2s ease;
+    font-family: 'Instrument Serif', Georgia, serif; font-style: italic; font-size: clamp(17px, 4.4vw, 22px);
+    line-height: 1.3; color: var(--blush-dim); text-shadow: 0 0 20px color-mix(in srgb, var(--accent) 45%, transparent);
+  }
+  .whisper.show { opacity: 1; }
+
+  /* HUD */
+  .hud { transition: opacity .35s ease, transform .35s ease; }
+  .top {
+    position: fixed; z-index: 10; left: 16px; right: 16px; top: calc(var(--safe-t) + 14px);
+    display: flex; justify-content: space-between; align-items: center; gap: 10px; pointer-events: none;
+  }
+  .top > * { pointer-events: auto; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 9px; height: 36px; padding: 0 14px;
+    border-radius: 999px; background: var(--glass); border: 1px solid var(--glass-line);
+    -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+    font: 500 12.5px/1 'Inter', sans-serif; color: var(--blush); letter-spacing: .01em;
+  }
+  .dot {
+    width: 8px; height: 8px; border-radius: 50%; background: var(--accent);
+    box-shadow: 0 0 10px var(--accent), 0 0 20px var(--accent);
+    will-change: transform, opacity;
+  }
+  .chip small { font-size: 11.5px; font-weight: 400; color: var(--blush-dim); padding-left: 9px; border-left: 1px solid rgba(255,120,140,.25); font-variant-numeric: tabular-nums; }
+  .btns { display: flex; gap: 8px; }
+  button.chip { cursor: pointer; transition: background .2s, border-color .2s, transform .15s; }
+  button.chip:hover { background: color-mix(in srgb, var(--accent) 20%, var(--glass)); border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
+  button.chip:active { transform: scale(.96); }
+  button:focus-visible, input:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+  svg.i { width: 15px; height: 15px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+
+  .dock {
+    position: fixed; z-index: 10; left: 50%; bottom: calc(var(--safe-b) + 16px);
+    transform: translateX(-50%); width: min(94vw, 760px); padding: 12px 14px; border-radius: 22px;
+    background: var(--glass); border: 1px solid var(--glass-line);
+    -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px);
+    box-shadow: 0 16px 48px rgba(0,0,0,.6), 0 0 28px color-mix(in srgb, var(--accent) 10%, transparent);
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 16px;
+  }
+  .grp { display: flex; align-items: center; gap: 8px; }
+  .act {
+    display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 14px; border-radius: 11px;
+    border: 1px solid color-mix(in srgb, var(--accent) 38%, transparent);
+    background: color-mix(in srgb, var(--accent) 15%, transparent);
+    color: var(--blush); font: 500 12.5px/1 'Inter', sans-serif; cursor: pointer;
+    transition: background .2s, box-shadow .2s, transform .15s;
+  }
+  .act:hover { background: color-mix(in srgb, var(--accent) 30%, transparent); box-shadow: 0 0 18px color-mix(in srgb, var(--accent) 30%, transparent); }
+  .act:active { transform: scale(.96); }
+  .act.main {
+    background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 62%, #000));
+    border-color: rgba(255,170,185,.45); box-shadow: 0 4px 18px color-mix(in srgb, var(--accent) 38%, transparent);
+  }
+  .sl { display: flex; flex-direction: column; gap: 5px; min-width: 104px; flex: 1 1 104px; }
+  .sl div { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--blush-dim); }
+  .sl strong { color: var(--blush); font-weight: 500; font-variant-numeric: tabular-nums; }
+  input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 4px; border-radius: 999px; background: rgba(255,130,150,.22); cursor: pointer; }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%; background: var(--accent); border: 2px solid #ffe4e8; box-shadow: 0 0 10px var(--accent); }
+  input[type=range]::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: var(--accent); border: 2px solid #ffe4e8; box-shadow: 0 0 10px var(--accent); }
+  .pal { display: flex; gap: 7px; }
+  .pal button {
+    width: 26px; height: 26px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; padding: 0;
+    transition: transform .18s, border-color .2s, box-shadow .2s;
+  }
+  .pal button:hover { transform: scale(1.12); }
+  .pal button[aria-pressed="true"] { border-color: #fff; box-shadow: 0 0 12px var(--accent); }
+
+  :root { --c1: #ff7a93; --c2: #ffe4ea; --c3: #ff1e42; }
+  .handle {
+    font-family: 'Syne', 'Inter', sans-serif; font-weight: 800; font-size: 17px; letter-spacing: .02em; line-height: 1;
+    background: linear-gradient(100deg, var(--c1), var(--c2), var(--c3), var(--c2), var(--c1)); background-size: 250% 100%;
+    -webkit-background-clip: text; background-clip: text; color: transparent; -webkit-text-fill-color: transparent;
+    animation: sheen 6s linear infinite; filter: drop-shadow(0 0 8px color-mix(in srgb, var(--accent) 60%, transparent));
+  }
+  .paused .handle { animation-play-state: paused; }
+  @keyframes sheen { to { background-position: 250% 0; } }
+
+  a.jump {
+    position: relative; text-decoration: none; color: var(--blush); cursor: pointer; border: 1px solid transparent;
+    background: linear-gradient(var(--glass), var(--glass)) padding-box,
+                linear-gradient(110deg, var(--c1), var(--c2), var(--c3), var(--c2), var(--c1)) border-box;
+    background-size: 100% 100%, 250% 100%; animation: jumpSheen 5s linear infinite;
+    box-shadow: 0 0 20px color-mix(in srgb, var(--accent) 38%, transparent);
+  }
+  a.jump:hover { transform: translateY(-1px) scale(1.03); box-shadow: 0 0 28px color-mix(in srgb, var(--accent) 60%, transparent); }
+  a.jump svg { color: var(--c2); filter: drop-shadow(0 0 5px var(--c3)); }
+  @keyframes jumpSheen { from { background-position: 0 0, 0 0; } to { background-position: 0 0, 250% 0; } }
+  .hide-ui a.jump { opacity: 0; pointer-events: none; }
+
+  .pal .autoBtn {
+    width: auto; height: 26px; padding: 0 10px 0 5px; border-radius: 999px; display: inline-flex; align-items: center; gap: 6px;
+    background: rgba(255,255,255,.06); border: 1px solid var(--glass-line); color: var(--blush); font: 500 11.5px/1 'Inter', sans-serif;
+  }
+  .autoBtn i { width: 16px; height: 16px; border-radius: 50%; background: conic-gradient(#ff3355, #ff4fd8, #8a5bff, #3cc8ff, #35e0c2, #ff3355); }
+  .autoBtn[aria-pressed="true"] i { animation: spin 3s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .dock[hidden] { display: none; }
+  #bar {
+    position: fixed; z-index: 10; left: 50%; bottom: calc(var(--safe-b) + 24px); transform: translateX(-50%);
+    display: flex; flex-wrap: nowrap; align-items: center; justify-content: center; gap: 10px; width: max-content; max-width: 94vw;
+    padding: 8px 16px; border-radius: 40px; background: rgba(6, 8, 18, .82); will-change: transform;
+    border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
+    box-shadow: 0 0 30px color-mix(in srgb, var(--accent) 24%, transparent);
+  }
+  #bar[hidden], #bar .btn[hidden] { display: none; }
+  #bar .btn {
+    position: relative; isolation: isolate; display: inline-flex; align-items: center; justify-content: center; min-width: 104px;
+    padding: 6px 14px; border-radius: 25px; background: rgba(255,255,255,.02); border: 1px solid rgba(148,163,184,.25);
+    color: rgba(226,232,240,.88); font: 600 11px/1.2 'Inter', sans-serif; letter-spacing: 1.2px; text-transform: uppercase; cursor: pointer;
+    transition: color .25s ease, transform .18s ease; user-select: none; -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent; touch-action: manipulation; outline: none;
+  }
+  #bar .btn.icon { min-width: 0; padding: 6px 11px; }
+  #bar .btn::before {
+    content: ''; position: absolute; inset: -1px; z-index: -1; border-radius: inherit; pointer-events: none; opacity: 0;
+    border: 1px solid color-mix(in srgb, var(--accent) 85%, #fff);
+    background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 42%, transparent), rgba(99,102,241,.22));
+    box-shadow: 0 0 16px color-mix(in srgb, var(--accent) 55%, transparent); transition: opacity .3s ease;
+  }
+  #bar .btn[aria-pressed="true"]::before { opacity: 1; }
+  #bar .btn:hover { color: #fff; }
+  @media (hover: hover) { #bar .btn:hover::before { opacity: .65; } #bar .btn[aria-pressed="true"]:hover::before { opacity: 1; } }
+  #bar .btn:active { transform: scale(.96); }
+  #bar .btn:focus-visible { box-shadow: 0 0 0 2px #fff; }
+  #bar a.btn { text-decoration: none; }
+  #bar .btn.space {
+    overflow: hidden; color: #fff; letter-spacing: 1.8px; border: 1px solid transparent;
+    background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 52%, #170a22), color-mix(in srgb, var(--accent) 20%, #08060f)) padding-box,
+                linear-gradient(110deg, var(--c1), var(--c2), var(--c3), var(--c2), var(--c1)) border-box;
+    background-size: 100% 100%, 250% 100%; animation: jumpSheen 5s linear infinite;
+    box-shadow: 0 0 20px color-mix(in srgb, var(--accent) 45%, transparent), inset 0 0 14px color-mix(in srgb, var(--accent) 22%, transparent);
+    text-shadow: 0 0 10px color-mix(in srgb, var(--accent) 80%, transparent);
+  }
+  #bar .btn.space::after {
+    content: ''; position: absolute; top: 0; bottom: 0; left: -45%; width: 28%; pointer-events: none; transform: skewX(-20deg);
+    background: linear-gradient(100deg, transparent, rgba(255,255,255,.4), transparent); animation: shine 4.5s ease-in-out infinite;
+  }
+  #bar .btn.space svg { width: 14px; height: 14px; color: var(--c2); filter: drop-shadow(0 0 5px var(--c3)); animation: twinkle 2.4s ease-in-out infinite; }
+  @keyframes shine { 0%, 55% { left: -45%; } 100% { left: 130%; } }
+  @keyframes twinkle { 0%, 100% { transform: scale(1) rotate(0); opacity: .85; } 50% { transform: scale(1.22) rotate(18deg); opacity: 1; } }
+  #bar .btn svg { width: 12px; height: 12px; margin-right: 7px; stroke: currentColor; fill: none; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+  #bar .rb { display: block; width: 16px; height: 16px; border-radius: 50%; animation: spin 3s linear infinite; animation-play-state: paused;
+    background: conic-gradient(#ff3355, #ff4fd8, #8a5bff, #3cc8ff, #35e0c2, #ff3355); }
+  #bar [aria-pressed="true"] .rb { animation-play-state: running; }
+  .hide-ui #bar { opacity: 0; pointer-events: none; transform: translate(-50%, 18px); }
+
+  #spaceLayer { position: fixed; inset: 0; z-index: 100; background: #020308; opacity: 0; pointer-events: none; transition: opacity .8s ease; }
+  #spaceLayer.open { opacity: 1; pointer-events: auto; }
+  #spaceFrame { width: 100%; height: 100%; border: 0; display: block; background: #020308; }
+
+  .hide-ui .dock { opacity: 0; pointer-events: none; transform: translate(-50%, 18px); }
+  .hide-ui .chip.brand { opacity: 0; pointer-events: none; transform: translateY(-10px); }
+  .hide-ui #replay { opacity: 0; pointer-events: none; }
+
+  @media (max-width: 600px) {
+    .top { left: 12px; right: 12px; }
+    .chip small { display: none; }
+    .dock { bottom: calc(var(--safe-b) + 10px); padding: 10px 12px; border-radius: 18px; gap: 10px 12px; }
+    .act { height: 34px; padding: 0 12px; font-size: 12px; }
+    #replay span, #hideLabel { display: none; }
+    #replay { padding: 0 11px; }
+  }
+  .act[hidden] { display: none; }
+  @media (prefers-reduced-motion: reduce) {
+    .halo i, .dot, .aurora i, .handle, a.jump, .autoBtn i, #bar .btn.space, #bar .btn.space::after, #bar .btn.space svg { animation: none; }
+    .whisper { transition: none; }
+  }
+</style>
+<!-- Three.js is loaded lazily (see loadConstellation). If this map or the CDN is unavailable the
+     original Heart Snow keeps running on its own. Same version as the Celestial Constellation source. -->
+<script type="importmap">
+{ "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+  <div class="halo" aria-hidden="true"><i></i></div>
+  <div class="aurora" aria-hidden="true"><i></i><i></i></div>
+  <canvas id="space" aria-hidden="true"></canvas>
+  <canvas id="glow" aria-hidden="true"></canvas>
+  <canvas id="heart" role="img" aria-label="A heartbeat line draws across the screen and turns into a heart made of glowing red threads, with snow falling in front. Beneath it, a small heartbeat line draws a heart and spells a name."></canvas>
+  <canvas id="snow" aria-hidden="true"></canvas>
+  <div class="vignette" aria-hidden="true"></div>
+
+  <div class="name" id="name"><h1 id="nameText"></h1></div>
+  <p class="whisper" id="whisper" role="status"></p>
+
+  <header class="top hud">
+    <div class="chip brand"><span class="dot"></span><span class="handle">spypherx</span><small id="telemetry">150 threads, 75 BPM</small></div>
+    <div class="btns">
+      <button class="chip" id="replay" type="button" aria-label="Replay intro">
+        <svg class="i" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg><span>Replay</span>
+      </button>
+      <button class="chip" id="hideUi" type="button" aria-label="Hide controls">
+        <svg class="i" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg><span id="hideLabel">Hide</span>
+      </button>
+    </div>
+  </header>
+
+  <footer class="dock hud" role="region" aria-label="Controls" hidden>
+    <div class="grp">
+      <button class="act main" id="surge" type="button">
+        <svg class="i" viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>Surge
+      </button>
+      <button class="act" id="mode" type="button" hidden aria-label="Constellation pattern"><span id="modeLabel">Lattice</span></button>
+      <button class="act" id="play" type="button">
+        <svg class="i" viewBox="0 0 24 24" id="playIcon"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg><span id="playLabel">Pause</span>
+      </button>
+    </div>
+    <label class="sl"><div><span>Heartbeat</span><strong id="bpmVal">75 BPM</strong></div>
+      <input type="range" id="bpm" min="40" max="130" value="75" /></label>
+    <label class="sl"><div><span>Threads</span><strong id="thrVal">150</strong></div>
+      <input type="range" id="thr" min="60" max="220" step="1" value="150" /></label>
+    <label class="sl"><div><span>Snow</span><strong id="snowVal">80%</strong></div>
+      <input type="range" id="snowAmt" min="0" max="100" step="1" value="80" /></label>
+    <div class="pal" role="group" aria-label="Heart colour">
+      <button type="button" data-theme="crimson" aria-label="Crimson" aria-pressed="false" style="background:radial-gradient(circle at 35% 35%,#ff6b81,#d90429 70%)"></button>
+      <button type="button" data-theme="ruby" aria-label="Neon ruby" aria-pressed="false" style="background:radial-gradient(circle at 35% 35%,#ff85b3,#e6004c 70%)"></button>
+      <button type="button" data-theme="ember" aria-label="Ember" aria-pressed="false" style="background:radial-gradient(circle at 35% 35%,#ffb066,#cc2a00 70%)"></button>
+      <button type="button" data-theme="violet" aria-label="Violet" aria-pressed="false" style="background:radial-gradient(circle at 35% 35%,#c9a0ff,#7a22e0 70%)"></button>
+      <button type="button" data-theme="ice" aria-label="Ice" aria-pressed="false" style="background:radial-gradient(circle at 35% 35%,#b8f1ff,#1f8fe6 70%)"></button>
+    </div>
+  </footer>
+
+  <nav id="bar" class="hud" aria-label="Controls">
+    <a class="btn" id="homeBtn" href="index.html" aria-label="Back to the homepage"><svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10"/></svg><span>Home</span></a>
+    <button class="btn icon" id="autoCol" type="button" aria-pressed="true" aria-label="Auto colour" title="Auto colour"><i class="rb"></i></button>
+    <button class="btn space" id="spaceBtn" type="button" aria-label="Go to Space"><svg viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 3v3M17.5 4.5h3"/></svg><span>Space</span></button>
+  </nav>
+
+  <audio id="music1" src="music1.mp3" loop preload="none"></audio>
+  <audio id="music2" src="music2.m4a" loop preload="auto"></audio>
+  <div id="spaceLayer" aria-hidden="true"><iframe id="spaceFrame" title="Space" allow="autoplay"></iframe></div>
+
+<script>
+(() => {
+  'use strict';
+
+  /* ------------------------------------------------------------------ *
+   *  CONFIGURATION                                                      *
+   * ------------------------------------------------------------------ */
+  const NAME = 'Aishwarya';                       // <-- the name the heartbeat line spells out (edit here)
+  const SURPRISE_MESSAGE = 'Somewhere in all this snow, a heart is keeping time for you.';
+  const SURPRISE_AFTER_BEATS = 28;                // heartbeats before the optional whisper appears (once)
+  // Reveal cycle in seconds (total about 8 s; the start waits for the next lub so it stays on the beat)
+  const CYCLE = { form: 0.9, enter: 0.6, hold: 3.0, exit: 0.8, gap: 2.4 };
+
+  const $ = (id) => document.getElementById(id);
+  const heart = $('heart'), ctx = heart.getContext('2d');
+  const glow = $('glow'), gctx = glow.getContext('2d');
+  const snowCanvas = $('snow');
+  const reduceMotion = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+
+  const IGNITE = 3.35;       // seconds into the intro when the line becomes a heart
+  const THEMES = {
+    crimson: { base: [255, 22, 58],  mid: [220, 10, 44], deep: [130, 4, 26],  spark: [255, 224, 230], node: [255, 92, 118], hex: '#ff1e42' },
+    ruby:    { base: [255, 20, 96],  mid: [215, 8, 74],  deep: [120, 4, 48],  spark: [255, 228, 242], node: [255, 110, 165], hex: '#ff1460' },
+    ember:   { base: [255, 52, 24],  mid: [214, 28, 10], deep: [128, 12, 4],  spark: [255, 232, 205], node: [255, 150, 88], hex: '#ff3418' },
+    violet:  { base: [170, 70, 255], mid: [130, 40, 225], deep: [70, 16, 140], spark: [240, 225, 255], node: [196, 140, 255], hex: '#aa46ff' },
+    ice:     { base: [60, 170, 255], mid: [30, 130, 230], deep: [14, 64, 140], spark: [225, 246, 255], node: [130, 210, 255], hex: '#3caaff' }
+  };
+
+  /* ---- Auto colour: one smooth hue path (ember > crimson > rose > magenta > violet > blue > cyan > teal and back).
+         Fast while the first Lattice + Spiral play, then one step per name reveal, breathing with the beat. ---- */
+  const HUE_KEYS = [375, 350, 332, 300, 270, 225, 195, 172];
+  function hueAt(pos) {
+    const n = HUE_KEYS.length, m = 2 * (n - 1); let p = ((pos % m) + m) % m; if (p > n - 1) p = m - p;
+    const i = Math.min(n - 2, Math.floor(p)), f = p - i, e = f * f * (3 - 2 * f);
+    return HUE_KEYS[i] + (HUE_KEYS[i + 1] - HUE_KEYS[i]) * e;
+  }
+  function hsl2rgb(h, sat, l) {
+    h = (((h % 360) + 360) % 360) / 360; const a = sat * Math.min(l, 1 - l);
+    const f = (n) => { const k = (n + h * 12) % 12; return l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)); };
+    return [Math.round(f(0) * 255), Math.round(f(8) * 255), Math.round(f(4) * 255)];
+  }
+  function paletteInto(t, h, beat) {
+    const put = (arr, c) => { arr[0] = c[0]; arr[1] = c[1]; arr[2] = c[2]; };
+    put(t.base, hsl2rgb(h, 1, 0.56)); put(t.mid, hsl2rgb(h, 0.95, 0.46)); put(t.deep, hsl2rgb(h, 0.9, 0.25));
+    put(t.spark, hsl2rgb(h + 8, 1, 0.93)); put(t.node, hsl2rgb(h, 1, 0.7 + beat * 0.06));
+    t.hex = '#' + t.base.map((v) => v.toString(16).padStart(2, '0')).join('');
+  }
+  THEMES.auto = { base: [255, 22, 58], mid: [220, 10, 44], deep: [130, 4, 26], spark: [255, 224, 230], node: [255, 92, 118], hex: '#ff1e42' };
+  paletteInto(THEMES.auto, hueAt(0), 0);
+
+  const small = Math.min(innerWidth, innerHeight) < 600;
+  const state = {
+    w: 0, h: 0, dpr: 1, cx: 0, cy: 0, scale: 1, minDim: 1,
+    playing: true, bpm: 75, threadCount: small ? 150 : 200, themeKey: 'auto', autoColor: true,
+    time: 0, introT: reduceMotion ? IGNITE + 3 : 0, beatPhase: 0.03, surge: 0, flash: 0,
+    ignited: reduceMotion, snowAmt: reduceMotion ? 0.25 : 0.8,
+    pointer: { x: 0, y: 0, tx: 0, ty: 0, active: false },
+    threads: [], pulses: [], nodes: [], dust: [], rings: [],
+    intro: null
+  };
+  $('thr').value = state.threadCount;
+  $('snowAmt').value = Math.round(state.snowAmt * 100);
+
+  const rand = (a, b) => a + Math.random() * (b - a);
+  const clamp01 = (v) => Math.max(0, Math.min(1, v));
+  const smooth = (v) => { v = clamp01(v); return v * v * (3 - 2 * v); };
+
+  /* ================================================================== *
+   *  Heart geometry + thread network                                    *
+   * ================================================================== */
+  function heartPoint(t) {
+    const s = Math.sin(t);
+    return { x: 16 * s * s * s, y: -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)) };
+  }
+
+  function buildNetwork() {
+    state.threads = []; state.pulses = []; state.nodes = [];
+    const total = state.threadCount;
+    const contourCount = Math.floor(total * 0.52);
+    const attentionCount = Math.floor(total * 0.34);
+    const coreCount = total - contourCount - attentionCount;
+
+    for (let i = 0; i < contourCount; i++) {
+      const tStart = rand(0, Math.PI * 2);
+      const span = rand(0.95, 2.55) * (Math.random() < 0.5 ? 1 : -1);
+      const layer = rand(0.76, 1.08), jitter = rand(-0.65, 0.65), phase = rand(0, Math.PI * 2);
+      const pts = [];
+      for (let s = 0; s <= 18; s++) {
+        const f = s / 18, p = heartPoint(tStart + span * f);
+        const wave = Math.sin(f * Math.PI * 2 + phase) * 0.45;
+        pts.push({ x: p.x * layer + (p.x / 18) * (jitter + wave), y: p.y * layer + (p.y / 18) * (jitter + wave) });
+      }
+      state.threads.push({ type: 'contour', pts, width: rand(0.55, 1.65), alpha: rand(0.16, 0.48), z: rand(-1, 1), phase, speed: rand(0.5, 1.4), d: Math.random() });
+    }
+
+    for (let i = 0; i < attentionCount; i++) {
+      const tA = rand(0, Math.PI * 2);
+      const tB = (tA + (Math.random() < 0.65 ? rand(1.4, 4.8) : rand(0.45, 1.3))) % (Math.PI * 2);
+      const pA = heartPoint(tA), pB = heartPoint(tB), sA = rand(0.84, 1.03), sB = rand(0.84, 1.03);
+      const x0 = pA.x * sA, y0 = pA.y * sA, x3 = pB.x * sB, y3 = pB.y * sB;
+      const p1 = rand(0.18, 0.58), p2 = rand(0.18, 0.58);
+      const cx1 = x0 * p1 + rand(-3.5, 3.5), cy1 = y0 * p1 + rand(-2.5, 3.5);
+      const cx2 = x3 * p2 + rand(-3.5, 3.5), cy2 = y3 * p2 + rand(-2.5, 3.5);
+      const pts = [];
+      for (let s = 0; s <= 16; s++) {
+        const u = s / 16, v = 1 - u;
+        pts.push({
+          x: v*v*v*x0 + 3*v*v*u*cx1 + 3*v*u*u*cx2 + u*u*u*x3,
+          y: v*v*v*y0 + 3*v*v*u*cy1 + 3*v*u*u*cy2 + u*u*u*y3
+        });
+      }
+      state.threads.push({ type: 'attention', pts, width: rand(0.45, 1.15), alpha: rand(0.1, 0.34), z: rand(-0.8, 0.8), phase: rand(0, Math.PI * 2), speed: rand(0.6, 1.5), d: Math.random() });
+    }
+
+    for (let i = 0; i < coreCount; i++) {
+      const tStart = rand(0, Math.PI * 2), span = rand(1.8, 4.2), inner = rand(0.32, 0.78), twist = rand(-0.35, 0.35);
+      const pts = [];
+      for (let s = 0; s <= 18; s++) {
+        const f = s / 18, p = heartPoint(tStart + span * f);
+        const r = inner * (0.75 + 0.3 * Math.sin(f * Math.PI)), a = twist * Math.sin(f * Math.PI);
+        pts.push({ x: (p.x * Math.cos(a) - p.y * Math.sin(a)) * r, y: (p.x * Math.sin(a) + p.y * Math.cos(a)) * r });
+      }
+      state.threads.push({ type: 'core', pts, width: rand(0.5, 1.3), alpha: rand(0.14, 0.38), z: rand(-0.5, 0.5), phase: rand(0, Math.PI * 2), speed: rand(0.7, 1.3), d: Math.random() });
+    }
+
+    const nodeCount = Math.floor(total * 0.42);
+    for (let i = 0; i < nodeCount; i++) {
+      const p = heartPoint((i / nodeCount) * Math.PI * 2 + rand(-0.08, 0.08));
+      const ring = i % 3 === 0 ? rand(0.92, 1.04) : i % 3 === 1 ? rand(0.62, 0.88) : rand(0.28, 0.56);
+      state.nodes.push({ x: p.x * ring + rand(-0.5, 0.5), y: p.y * ring + rand(-0.5, 0.5), radius: rand(1.1, 2.8), phase: rand(0, Math.PI * 2), z: rand(-1, 1) });
+    }
+
+    const pulseCount = Math.floor(total * 0.65);
+    for (let i = 0; i < pulseCount; i++) {
+      state.pulses.push({ idx: Math.floor(Math.random() * state.threads.length), progress: Math.random(), speed: rand(0.22, 0.68), length: rand(0.1, 0.24), brightness: rand(0.65, 1), dir: Math.random() < 0.5 ? 1 : -1 });
+    }
+
+    if (!state.dust.length) {
+      const n = small ? 40 : 65;
+      for (let i = 0; i < n; i++) state.dust.push({ x: Math.random(), y: Math.random(), r: rand(0.6, 2), vx: rand(-0.00018, 0.00018), vy: rand(-0.00025, -0.00004), alpha: rand(0.08, 0.35), phase: rand(0, Math.PI * 2) });
+    }
+    updateTelemetry();
+  }
+
+  function heartbeatWave(p) {
+    p = p % 1;
+    const lub = Math.exp(-Math.pow((p - 0.12) / 0.055, 2));
+    const dub = 0.62 * Math.exp(-Math.pow((p - 0.30) / 0.068, 2));
+    return Math.min(1, lub + dub);
+  }
+
+  function projectPoint(pt, z, beat, rotY, time) {
+    const { cx, cy, scale } = state;
+    const cosR = Math.cos(rotY), sinR = Math.sin(rotY), zz = z * 3.8;
+    const x3 = pt.x * cosR - zz * sinR, z3 = pt.x * sinR + zz * cosR;
+    const persp = 1 / (1 - z3 * 0.012);
+    const shX = Math.sin(time * 1.6 + pt.y * 0.22 + z) * 0.18;
+    const shY = Math.cos(time * 1.4 + pt.x * 0.22 - z) * 0.18;
+    const bs = 1 + beat * 0.085 + state.surge * 0.11;
+    let sx = cx + (x3 + shX) * scale * bs * persp;
+    let sy = cy + (pt.y + shY - 1.2) * scale * bs * persp;
+    if (state.pointer.active) {
+      const dx = sx - state.pointer.x, dy = sy - state.pointer.y, d2 = dx * dx + dy * dy;
+      const rad = state.minDim * 0.24;
+      if (d2 < rad * rad && d2 > 1) {
+        const d = Math.sqrt(d2), f = Math.pow(1 - d / rad, 2) * 18;
+        sx += (dx / d) * f; sy += (dy / d) * f;
+      }
+    }
+    return { x: sx, y: sy };
+  }
+
+  function sampleThread(pts, t) {
+    const idx = clamp01(t) * (pts.length - 1), i0 = Math.floor(idx), i1 = Math.min(pts.length - 1, i0 + 1), f = idx - i0;
+    return { x: pts[i0].x + (pts[i1].x - pts[i0].x) * f, y: pts[i0].y + (pts[i1].y - pts[i0].y) * f };
+  }
+
+  /* ================================================================== *
+   *  Intro: a heartbeat line that draws itself, then traces the heart   *
+   * ================================================================== */
+  function buildIntro() {
+    const { cx, cy, scale, w } = state;
+    const tipY = cy + (17 - 1.2) * scale;
+    const u = Math.min(scale * 0.8, cx * 0.026);
+    const beat = [[0,0],[2,0],[3,1.2],[4,0],[5.2,0],[6,-1.6],[7.2,9],[8.6,-4.5],[9.6,0],[11,0],[12.5,1.8],[14.5,0]];
+    const poly = [[-30, tipY]];
+    [0.2, 0.56].forEach((f) => { const x0 = cx * f; beat.forEach((b) => poly.push([x0 + b[0] * u, tipY - b[1] * u])); });
+    poly.push([cx, tipY]);
+
+    const X = [], Y = [], K = [], seg = [];
+    const push = (x, y, k) => { X.push(x); Y.push(y); K.push(k); };
+    push(poly[0][0], poly[0][1], 0);
+    for (let i = 1; i < poly.length; i++) {
+      const a = poly[i - 1], b = poly[i], len = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.ceil(len / 2));
+      for (let s = 1; s <= n; s++) push(a[0] + (b[0] - a[0]) * s / n, a[1] + (b[1] - a[1]) * s / n, 0);
+    }
+    const ecgEnd = X.length;
+    const N = 240;
+    for (let i = 1; i <= N; i++) {
+      const p = heartPoint(Math.PI + (i / N) * Math.PI * 2);
+      push(cx + p.x * scale, cy + (p.y - 1.2) * scale, 1);
+    }
+    const outEnd = X.length;
+    for (let x = cx + 3; x < w + 40; x += 3) push(x, tipY, 2);
+
+    const T = new Array(X.length).fill(0);
+    const span = (from, to, t0, t1) => {
+      let tot = 0; const cum = [0];
+      for (let i = from + 1; i < to; i++) { tot += Math.hypot(X[i] - X[i - 1], Y[i] - Y[i - 1]); cum.push(tot); }
+      for (let i = from; i < to; i++) T[i] = t0 + (t1 - t0) * (tot ? cum[i - from] / tot : 0);
+    };
+    span(0, ecgEnd, 0, 1.75);
+    span(ecgEnd, outEnd, 1.75, IGNITE);
+    span(outEnd, X.length, IGNITE, IGNITE + 0.75);
+    state.intro = { X, Y, K, T, n: X.length, tipY };
+  }
+
+  function drawIntro(t) {
+    const it = state.intro;
+    if (!it || t > IGNITE + 2.6) return;
+    const { X, Y, K, T, n } = it;
+    const LV = 14, lv = new Uint8Array(n);
+    const th = THEMES[state.themeKey], base = th.base;
+    const core = base.map((c) => Math.round(c + (255 - c) * 0.72));
+    const lw = Math.max(1.9, state.minDim * 0.0036);
+    for (let i = 0; i < n; i++) {
+      if (T[i] > t) { lv[i] = 0; continue; }
+      const age = t - T[i];
+      let b;
+      if (K[i] === 0) b = Math.pow(Math.max(0, 1 - age / 2.1), 1.4);
+      else if (K[i] === 1) b = t < IGNITE ? 1 : Math.max(0, 1 - (t - IGNITE) / 0.9);
+      else b = Math.max(0, 1 - age / 0.8);
+      lv[i] = Math.round(b * LV);
+    }
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    for (let L = 1; L <= LV; L++) {
+      const a = L / LV;
+      for (let pass = 0; pass < 2; pass++) {
+        ctx.lineWidth = pass === 0 ? lw * 2.4 : lw;
+        ctx.strokeStyle = pass === 0 ? `rgba(${base[0]},${base[1]},${base[2]},${(a * 0.5).toFixed(3)})`
+                                      : `rgba(${core[0]},${core[1]},${core[2]},${a.toFixed(3)})`;
+        ctx.beginPath();
+        let on = false;
+        for (let i = 0; i < n; i++) {
+          if (lv[i] === L) {
+            if (!on) { ctx.moveTo(i > 0 ? X[i - 1] : X[i], i > 0 ? Y[i - 1] : Y[i]); on = true; }
+            ctx.lineTo(X[i], Y[i]);
+          } else on = false;
+        }
+        ctx.stroke();
+      }
+    }
+    if (t < IGNITE + 0.75) {
+      let hi = 0; while (hi < n - 1 && T[hi] < t) hi++;
+      const r = lw * 5;
+      const g = ctx.createRadialGradient(X[hi], Y[hi], 0, X[hi], Y[hi], r);
+      g.addColorStop(0, 'rgba(255,255,255,.95)');
+      g.addColorStop(0.35, `rgba(${core[0]},${core[1]},${core[2]},.6)`);
+      g.addColorStop(1, `rgba(${base[0]},${base[1]},${base[2]},0)`);
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(X[hi], Y[hi], r, 0, 6.2832); ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function addRing(power) { state.rings.push({ t0: state.time, power }); }
+
+  function drawRingsAndFlash() {
+    const th = THEMES[state.themeKey], b = th.base, s = th.spark;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    if (state.flash > 0.01) {
+      const r = state.minDim * 0.55;
+      const g = ctx.createRadialGradient(state.cx, state.cy, 0, state.cx, state.cy, r);
+      g.addColorStop(0, `rgba(${s[0]},${s[1]},${s[2]},${(state.flash * 0.6).toFixed(3)})`);
+      g.addColorStop(0.35, `rgba(${b[0]},${b[1]},${b[2]},${(state.flash * 0.32).toFixed(3)})`);
+      g.addColorStop(1, `rgba(${b[0]},${b[1]},${b[2]},0)`);
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(state.cx, state.cy, r, 0, 6.2832); ctx.fill();
+    }
+    state.rings = state.rings.filter((r) => state.time - r.t0 < 1.4);
+    for (const r of state.rings) {
+      const p = (state.time - r.t0) / 1.4;
+      const rad = state.scale * 4 + p * state.minDim * 0.8;
+      ctx.strokeStyle = `rgba(${b[0]},${b[1]},${b[2]},${(Math.pow(1 - p, 2) * r.power * 0.7).toFixed(3)})`;
+      ctx.lineWidth = 1.5 + (1 - p) * 5;
+      ctx.beginPath(); ctx.arc(state.cx, state.cy - state.scale * 0.8, rad, 0, 6.2832); ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  /* ================================================================== *
+   *  WebGL snow (GPU point sprites, wind follows the pointer)           *
+   *  One draw call, four layers: distant specks, the original soft      *
+   *  flakes, blurred foreground flakes and a few crystals.              *
+   * ================================================================== */
+  const snow = (() => {
+    const gl = snowCanvas.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false });
+    if (!gl) return null;
+
+    const vsSrc = `
+      precision highp float;
+      attribute vec3 a_pos;
+      attribute vec4 a_prm;   // size, fall speed, sway amount, sway speed
+      attribute vec4 a_ext;   // phase, spin, alpha, kind (0 speck, 1 flake, 2 blurred, 3 crystal)
+      uniform float u_time, u_wind, u_aspect, u_scale, u_alpha, u_pulse, u_hrad;
+      uniform vec2 u_world, u_par, u_heart;
+      varying float v_rot, v_a, v_kind, v_pink;
+      void main() {
+        float depthK = (a_pos.z + 60.0) / 120.0;
+        float parK = 0.35 + depthK * 1.65;
+        float x = mod(a_pos.x + u_wind * (0.55 + a_prm.y * 0.05) + sin(u_time * a_prm.w + a_ext.x) * a_prm.z + u_par.x * parK + u_world.x, u_world.x * 2.0) - u_world.x;
+        float y = mod(a_pos.y - u_time * a_prm.y + u_par.y * parK + u_world.y, u_world.y * 2.0) - u_world.y;
+        float d = 100.0 - a_pos.z;
+        vec2 ndc = vec2(x / (u_aspect * 0.577 * d), y / (0.577 * d));
+        gl_Position = vec4(ndc, 0.0, 1.0);
+        gl_PointSize = min(a_prm.x * u_scale * 100.0 / d * (1.0 + u_pulse * 0.16), 64.0);
+        v_rot = a_ext.x + u_time * a_ext.y;
+        v_kind = a_ext.w;
+        v_a = a_ext.z * u_alpha * (1.0 + u_pulse * 0.55);
+        float elig = step(0.78, fract(a_ext.x * 7.13 + a_ext.y * 3.7));
+        float near = 1.0 - smoothstep(u_hrad * 0.5, u_hrad * 1.1, length((ndc - u_heart) * vec2(u_aspect, 1.0)));
+        v_pink = elig * near * step(a_ext.w, 1.5);
+      }`;
+    const fsSrc = `
+      precision highp float;
+      uniform sampler2D u_tex, u_tex2;
+      uniform vec3 u_tint, u_pink;
+      varying float v_rot, v_a, v_kind, v_pink;
+      void main() {
+        vec2 c = gl_PointCoord - 0.5;
+        float rr = length(c) * 2.0;
+        float s = sin(v_rot), co = cos(v_rot);
+        vec2 r = vec2(co * c.x + s * c.y, co * c.y - s * c.x) + 0.5;
+        float t1 = texture2D(u_tex, r).a;
+        float t2 = texture2D(u_tex2, r).a;
+        float a0 = pow(max(0.0, 1.0 - rr), 2.4) * 1.1;
+        float a2 = exp(-rr * rr * 3.2) * 0.5 * (1.0 - smoothstep(0.85, 1.0, rr));
+        float a = a0 * step(v_kind, 0.5)
+                + t1 * step(0.5, v_kind) * step(v_kind, 1.5)
+                + a2 * step(1.5, v_kind) * step(v_kind, 2.5)
+                + t2 * step(2.5, v_kind);
+        vec3 col = mix(u_tint, u_pink, v_pink * 0.85);
+        gl_FragColor = vec4(col, a * v_a);
+      }`;
+
+    const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
+    const prog = gl.createProgram();
+    gl.attachShader(prog, sh(gl.VERTEX_SHADER, vsSrc));
+    gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, fsSrc));
+    gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return null;
+    gl.useProgram(prog);
+
+    const U = {};
+    ['u_time','u_wind','u_aspect','u_scale','u_alpha','u_pulse','u_hrad','u_world','u_par','u_heart','u_tex','u_tex2','u_tint','u_pink']
+      .forEach((n) => (U[n] = gl.getUniformLocation(prog, n)));
+    const A = { pos: gl.getAttribLocation(prog, 'a_pos'), prm: gl.getAttribLocation(prog, 'a_prm'), ext: gl.getAttribLocation(prog, 'a_ext') };
+
+    const makeTex = (cv) => {
+      const t = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, t);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, cv);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      return t;
+    };
+
+    // Soft flake sprite drawn on the fly: glowing core plus six faint arms (unchanged from the original)
+    const tc = document.createElement('canvas'); tc.width = tc.height = 64;
+    const t2 = tc.getContext('2d');
+    const rg = t2.createRadialGradient(32, 32, 0, 32, 32, 30);
+    rg.addColorStop(0, 'rgba(255,255,255,1)'); rg.addColorStop(0.22, 'rgba(255,255,255,.7)');
+    rg.addColorStop(0.55, 'rgba(255,255,255,.14)'); rg.addColorStop(1, 'rgba(255,255,255,0)');
+    t2.fillStyle = rg; t2.fillRect(0, 0, 64, 64);
+    t2.strokeStyle = 'rgba(255,255,255,.55)'; t2.lineWidth = 1.4; t2.lineCap = 'round';
+    for (let i = 0; i < 3; i++) {
+      const a = (i * Math.PI) / 3;
+      t2.beginPath(); t2.moveTo(32 - Math.cos(a) * 26, 32 - Math.sin(a) * 26); t2.lineTo(32 + Math.cos(a) * 26, 32 + Math.sin(a) * 26); t2.stroke();
+    }
+    // Crystal sprite: six arms with small side branches
+    const cc = document.createElement('canvas'); cc.width = cc.height = 64;
+    const c2 = cc.getContext('2d');
+    const cg = c2.createRadialGradient(32, 32, 0, 32, 32, 9);
+    cg.addColorStop(0, 'rgba(255,255,255,.9)'); cg.addColorStop(1, 'rgba(255,255,255,0)');
+    c2.fillStyle = cg; c2.fillRect(0, 0, 64, 64);
+    c2.strokeStyle = 'rgba(255,255,255,.95)'; c2.lineWidth = 1.7; c2.lineCap = 'round';
+    for (let i = 0; i < 6; i++) {
+      const a = (i * Math.PI) / 3, ca = Math.cos(a), sa = Math.sin(a);
+      c2.beginPath(); c2.moveTo(32, 32); c2.lineTo(32 + ca * 27, 32 + sa * 27); c2.stroke();
+      [0.5, 0.74].forEach((f) => {
+        const bx = 32 + ca * 27 * f, by = 32 + sa * 27 * f, bl = 8 * (1.15 - f);
+        [-1, 1].forEach((sg) => {
+          const b = a + sg * 1.0472;
+          c2.beginPath(); c2.moveTo(bx, by); c2.lineTo(bx + Math.cos(b) * bl, by + Math.sin(b) * bl); c2.stroke();
+        });
+      });
+    }
+    const tex = makeTex(tc), tex2 = makeTex(cc);
+
+    gl.enable(gl.BLEND);
+    gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE, gl.ONE, gl.ONE);
+    gl.disable(gl.DEPTH_TEST);
+
+    const buf = gl.createBuffer();
+    let count = 0, world = [0, 0], aspect = 1, pxScale = 1, heartN = [0, 0], heartR = 0.5;
+    const F = 11, STRIDE = F * 4;
+
+    function build() {
+      const area = state.w * state.h;
+      const max = Math.max(1500, Math.min(6000, Math.floor(area / 300)));
+      count = Math.floor(max * 1.35 * state.snowAmt);
+      const data = new Float32Array(count * F);
+      for (let i = 0; i < count; i++) {
+        const o = i * F, k = Math.random();
+        let kind, size, z, speed, alpha, spin = (Math.random() - 0.5) * 2;
+        if (k < 0.28)      { kind = 0; size = rand(0.24, 0.52); z = rand(-60, -5); speed = rand(4, 8); alpha = rand(0.3, 0.75); }
+        else if (k < 0.84) { kind = 1; size = 0.5 + Math.pow(Math.random(), 2) * 2.1; z = rand(-60, 60); speed = 5 + Math.random() * 9 + size * 2; alpha = 0.22 + Math.random() * 0.55; }
+        else if (k < 0.96) { kind = 2; size = rand(0.8, 1.5); z = rand(32, 62); speed = rand(15, 26); alpha = rand(0.14, 0.32); }
+        else               { kind = 3; size = rand(1.0, 1.7); z = rand(0, 46); speed = rand(5, 9); alpha = rand(0.5, 0.9); spin *= 0.4; }
+        data[o] = rand(-world[0], world[0]);
+        data[o + 1] = rand(-world[1], world[1]);
+        data[o + 2] = z;
+        data[o + 3] = size;
+        data[o + 4] = speed;
+        data[o + 5] = 0.4 + Math.random() * 2.2;
+        data[o + 6] = 0.4 + Math.random() * 1.4;
+        data[o + 7] = Math.random() * 6.2832;
+        data[o + 8] = spin;
+        data[o + 9] = alpha;
+        data[o + 10] = kind;
+      }
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+    }
+
+    function resize() {
+      const dpr = state.dpr;
+      snowCanvas.width = Math.floor(state.w * dpr); snowCanvas.height = Math.floor(state.h * dpr);
+      gl.viewport(0, 0, snowCanvas.width, snowCanvas.height);
+      aspect = state.w / state.h;
+      world = [aspect * 92, 92];
+      pxScale = (snowCanvas.height / 1000) * 6;
+      // where the heart sits in clip space, so nearby flakes can turn pink
+      heartN = [(state.cx / state.w) * 2 - 1, 1 - ((state.cy + 1.4 * state.scale) / state.h) * 2];
+      heartR = (16 * state.scale) / (state.h / 2);
+      build();
+    }
+
+    function render(time, wind, alpha, tint, fxs) {
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      if (alpha <= 0.002 || !count) return;
+      gl.useProgram(prog);
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      gl.enableVertexAttribArray(A.pos); gl.vertexAttribPointer(A.pos, 3, gl.FLOAT, false, STRIDE, 0);
+      gl.enableVertexAttribArray(A.prm); gl.vertexAttribPointer(A.prm, 4, gl.FLOAT, false, STRIDE, 12);
+      gl.enableVertexAttribArray(A.ext); gl.vertexAttribPointer(A.ext, 4, gl.FLOAT, false, STRIDE, 28);
+      gl.uniform1f(U.u_time, time); gl.uniform1f(U.u_wind, wind);
+      gl.uniform1f(U.u_aspect, aspect); gl.uniform1f(U.u_scale, pxScale);
+      gl.uniform1f(U.u_alpha, alpha); gl.uniform2f(U.u_world, world[0], world[1]);
+      gl.uniform1f(U.u_pulse, fxs.pulse); gl.uniform2f(U.u_par, fxs.px, fxs.py);
+      gl.uniform2f(U.u_heart, heartN[0], heartN[1]); gl.uniform1f(U.u_hrad, heartR);
+      gl.uniform3f(U.u_tint, tint[0], tint[1], tint[2]);
+      gl.uniform3f(U.u_pink, 1.0, 0.56, 0.74);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex); gl.uniform1i(U.u_tex, 0);
+      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, tex2); gl.uniform1i(U.u_tex2, 1);
+      gl.drawArrays(gl.POINTS, 0, count);
+    }
+    return { resize, build, render };
+  })();
+
+  const par = { x: 0, y: 0 }, snowFx = { pulse: 0, px: 0, py: 0 };
+  const wind = { pos: 0, vel: 0, gust: 0, gustUntil: 0 };
+  const SNOW_TINT = [0.82, 0.9, 1.0];
+
+  function updateWind(dt) {
+    let target;
+    if (state.pointer.active) target = (state.pointer.x / state.w - 0.5) * 2 * 26;
+    else {
+      if (state.time > wind.gustUntil) { wind.gust = (Math.random() < 0.5 ? -1 : 1) * rand(4, 12); wind.gustUntil = state.time + rand(3, 6); }
+      target = 3 + wind.gust;
+    }
+    wind.vel += (target - wind.vel) * Math.min(1, dt * 1.4);
+    wind.pos = (wind.pos + wind.vel * dt) % 20000;
+  }
+
+  /* ================================================================== *
+   *  Layout / resize                                                     *
+   * ================================================================== */
+  const dockEl = document.getElementById('bar');
+  const nameEl = $('name'), nameText = $('nameText'), whisperEl = $('whisper');
+  const nameGeo = { cx: 0, ecgY: 0, hs: 1, hr: 16, font: 44, wx: 0, wy: 0 };
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+  function layout() {
+    state.w = innerWidth; state.h = innerHeight;
+    state.dpr = Math.min(window.devicePixelRatio || 1, 2);
+    state.minDim = Math.min(state.w, state.h);
+    state.cx = state.w * 0.5;
+    const baseScale = state.minDim * 0.0235 * (state.w < 520 ? 1.06 : 1);
+
+    // size of the ECG + name block that lives under the heart
+    nameGeo.font = clamp(Math.round(state.minDim * 0.118), 40, 66);
+    nameGeo.hr = clamp(state.minDim * 0.045, 13, 21);
+    nameGeo.hs = nameGeo.hr / 16;
+    const gap = Math.max(18, state.h * 0.028);
+    const below = gap + 29 * nameGeo.hs + 12 + nameGeo.font * 1.3;
+
+    // keep the composition clear of the control dock on short screens
+    let cy = state.h * 0.47, scale = baseScale;
+    const dockTop = dockEl && dockEl.offsetHeight ? dockEl.offsetTop : state.h;
+    let over = (cy + 15.8 * scale + below) - (dockTop - 8);
+    if (over > 0) { const shift = Math.min(over, state.h * 0.1); cy -= shift; over -= shift; }
+    if (over > 0) scale = Math.max(baseScale * 0.68, scale - over / 15.8);
+    state.cy = cy; state.scale = scale;
+
+    nameGeo.cx = state.cx;
+    nameGeo.ecgY = state.cy + 15.8 * state.scale + gap + 29 * nameGeo.hs;
+    // short landscape screens: heart on the left, ECG + name beside it, clear of the dock
+    if (state.h < 520 && state.w > state.h * 1.3) {
+      const top = 64, bottom = dockTop - 8, mid = (top + bottom) / 2;
+      state.scale = clamp((bottom - top) / 30, baseScale * 0.6, baseScale);
+      state.cx = state.w * 0.36; state.cy = mid - 1.3 * state.scale;
+      nameGeo.cx = state.w * 0.74;
+      nameGeo.ecgY = mid - (29 * nameGeo.hs + 12 + nameGeo.font * 1.08) / 2 + 29 * nameGeo.hs;
+    }
+    nameEl.style.left = Math.round(nameGeo.cx) + 'px';
+    nameEl.style.top = Math.round(nameGeo.ecgY + 12) + 'px';
+    nameEl.style.setProperty('--name-size', nameGeo.font + 'px');
+    nameGeo.wx = state.cx;
+    nameGeo.wy = Math.max(76, state.cy - 13.2 * state.scale - 66);
+    whisperEl.style.top = Math.round(nameGeo.wy) + 'px';
+
+    heart.width = Math.floor(state.w * state.dpr); heart.height = Math.floor(state.h * state.dpr);
+    ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
+    glow.width = Math.max(2, Math.floor(state.w / 4)); glow.height = Math.max(2, Math.floor(state.h / 4));
+    if (snow) snow.resize();
+    buildIntro();
+    buildNameTrace();
+    measureLetters();
+    applyConstellationLayout();
+  }
+
+  /* ================================================================== *
+   *  Shared heartbeat: ONE phase (state.beatPhase, driven by the BPM    *
+   *  slider) feeds the canvas heart, the 3D heart, the ECG, the name,   *
+   *  the snow and the energy waves. Lub / dub events fire from it.      *
+   * ================================================================== */
+  const heartbeat = { lubs: 0, dubs: 0, lubIdx: -1, dubIdx: -1, onLub: [], onDub: [] };
+  function resetHeartbeat() { heartbeat.lubs = 0; heartbeat.dubs = 0; heartbeat.lubIdx = -1; heartbeat.dubIdx = -1; }
+  function tickHeartbeat() {
+    const li = Math.floor(state.beatPhase - 0.12), di = Math.floor(state.beatPhase - 0.30);
+    if (li > heartbeat.lubIdx) { heartbeat.lubIdx = li; heartbeat.lubs++; for (let i = 0; i < heartbeat.onLub.length; i++) heartbeat.onLub[i](); }
+    if (di > heartbeat.dubIdx) { heartbeat.dubIdx = di; heartbeat.dubs++; for (let i = 0; i < heartbeat.onDub.length; i++) heartbeat.onDub[i](); }
+  }
+  function secondsSinceLub() { return ((((state.beatPhase - 0.12) % 1) + 1) % 1) * 60 / state.bpm; }
+
+  /* ================================================================== *
+   *  Light particles (one fixed pool, drawn additively on the heart     *
+   *  canvas so the existing bloom picks them up)                        *
+   * ================================================================== */
+  const FX_N = 280;
+  const fx = { x: new Float32Array(FX_N), y: new Float32Array(FX_N), vx: new Float32Array(FX_N), vy: new Float32Array(FX_N),
+               life: new Float32Array(FX_N), max: new Float32Array(FX_N), size: new Float32Array(FX_N), cur: 0 };
+  let fxSprite = null;
+  function buildFxSprite() {
+    const th = THEMES[state.themeKey], c = document.createElement('canvas'); c.width = c.height = 48;
+    const g = c.getContext('2d'), gr = g.createRadialGradient(24, 24, 0, 24, 24, 24);
+    gr.addColorStop(0, 'rgba(255,255,255,1)');
+    gr.addColorStop(0.18, `rgba(${th.spark[0]},${th.spark[1]},${th.spark[2]},.95)`);
+    gr.addColorStop(0.5, `rgba(${th.node[0]},${th.node[1]},${th.node[2]},.32)`);
+    gr.addColorStop(1, `rgba(${th.base[0]},${th.base[1]},${th.base[2]},0)`);
+    g.fillStyle = gr; g.fillRect(0, 0, 48, 48);
+    fxSprite = c;
+  }
+  function emitFx(x, y, vx, vy, life, size) {
+    for (let k = 0; k < FX_N; k++) {
+      const i = (fx.cur + k) % FX_N;
+      if (fx.life[i] <= 0) {
+        fx.cur = (i + 1) % FX_N;
+        fx.x[i] = x; fx.y[i] = y; fx.vx[i] = vx; fx.vy[i] = vy; fx.life[i] = life; fx.max[i] = life; fx.size[i] = size;
+        return;
+      }
+    }
+  }
+  function clearFx() { fx.life.fill(0); ripples.length = 0; }
+  function updateFx(dt) {
+    if (dt <= 0) return;
+    const drag = Math.max(0, 1 - 1.6 * dt);
+    for (let i = 0; i < FX_N; i++) {
+      if (fx.life[i] <= 0) continue;
+      fx.life[i] -= dt; fx.x[i] += fx.vx[i] * dt; fx.y[i] += fx.vy[i] * dt; fx.vx[i] *= drag; fx.vy[i] *= drag;
+    }
+  }
+  function drawFx() {
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < FX_N; i++) {
+      if (fx.life[i] <= 0) continue;
+      const k = fx.life[i] / fx.max[i], a = k < 0.25 ? k * 4 : 1, s = fx.size[i] * (0.55 + 0.45 * k) * 3;
+      ctx.globalAlpha = a * 0.9;
+      ctx.drawImage(fxSprite, fx.x[i] - s / 2, fx.y[i] - s / 2, s, s);
+    }
+    ctx.restore();
+  }
+
+  const ripples = [];
+  function touchRipple(x, y) {
+    if (reduceMotion) return;
+    ripples.push({ x, y, t: 0 }); if (ripples.length > 6) ripples.shift();
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * 6.2832 + rand(-0.2, 0.2), sp = rand(30, 80);
+      emitFx(x, y, Math.cos(a) * sp, Math.sin(a) * sp, rand(0.7, 1.2), rand(1.4, 2.6));
+    }
+  }
+  function drawRipples(dt) {
+    if (!ripples.length) return;
+    const b = THEMES[state.themeKey].base;
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    for (let i = ripples.length - 1; i >= 0; i--) {
+      const r = ripples[i]; r.t += dt;
+      const p = r.t / 0.9;
+      if (p >= 1) { ripples.splice(i, 1); continue; }
+      ctx.lineWidth = 1.4;
+      ctx.strokeStyle = `rgba(${b[0]},${Math.min(255, b[1] + 70)},${Math.min(255, b[2] + 70)},${(Math.pow(1 - p, 1.6) * 0.55).toFixed(3)})`;
+      ctx.beginPath(); ctx.arc(r.x, r.y, 6 + p * 70, 0, 6.2832); ctx.stroke();
+      ctx.beginPath(); ctx.arc(r.x, r.y, 4 + p * 46, 0, 6.2832); ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // Starlight Surge: a controlled burst that leaves the heart contour (the ring itself comes from addRing)
+  function surgeBurst() {
+    if (reduceMotion) return;
+    const N = 38;
+    for (let i = 0; i < N; i++) {
+      const p = heartPoint((i / N) * Math.PI * 2 + rand(-0.05, 0.05));
+      const dx = p.x, dy = p.y - 1.2, len = Math.hypot(dx, dy) || 1, sp = rand(40, 110);
+      emitFx(state.cx + dx * state.scale * 0.95, state.cy + dy * state.scale * 0.95, (dx / len) * sp, (dy / len) * sp, rand(0.8, 1.4), rand(1.4, 2.8));
+    }
+  }
+
+  /* ================================================================== *
+   *  ECG -> heart -> name reveal                                         *
+   * ================================================================== */
+  let letters = [], letterPts = [], lettersShown = false;
+  const nameCycle = { stage: 'idle', t: 0, clock: 0, dt: 0, nextSparkle: 0 };
+
+  function buildNameLetters() {
+    nameText.textContent = ''; letters = []; letterPts = [];
+    nameText.setAttribute('aria-label', NAME);
+    for (const ch of Array.from(NAME)) {
+      const s = document.createElement('span');
+      s.className = 'l' + (ch === ' ' ? ' sp' : '');
+      s.textContent = ch === ' ' ? '\u00a0' : ch;
+      s.setAttribute('aria-hidden', 'true');
+      nameText.appendChild(s); letters.push(s);
+    }
+  }
+  function measureLetters() {
+    const left = nameGeo.cx - nameEl.offsetWidth / 2, top = parseFloat(nameEl.style.top) || 0;
+    letterPts = letters.map((s) => ({
+      x: left + nameText.offsetLeft + s.offsetLeft + s.offsetWidth / 2,
+      y: top + nameText.offsetTop + s.offsetTop + s.offsetHeight * 0.56
+    }));
+  }
+  function hideLetters() {
+    for (let i = 0; i < letters.length; i++) { const s = letters[i].style; s.opacity = '0'; s.transform = ''; s.filter = 'none'; }
+    nameText.style.transform = ''; lettersShown = false;
+  }
+  function showLettersStatic() {
+    for (let i = 0; i < letters.length; i++) { const s = letters[i].style; s.opacity = '1'; s.transform = 'none'; s.filter = 'none'; }
+    nameText.style.setProperty('--g', '0.35'); lettersShown = true;
+  }
+  function setStage(s) { nameCycle.stage = s; nameCycle.t = 0; nameCycle.nextSparkle = 0; }
+  function resetNameCycle() {
+    nameCycle.clock = 0; setStage('idle'); hideLetters();
+    if (reduceMotion) { nameCycle.stage = 'static'; showLettersStatic(); }
+  }
+  // the ECG starts on a lub, so every reveal is locked to the heartbeat
+  heartbeat.onLub.push(() => { if (nameCycle.stage === 'ready') { setStage('form'); nameCycle.clock = 0; } });
+  // one subtle energy wave per double beat
+  heartbeat.onLub.push(() => { if (!reduceMotion && state.playing) addRing(0.34); });
+
+  function formBurst() {
+    if (reduceMotion) return;
+    const x = nameGeo.cx, y = nameGeo.ecgY - 14.4 * nameGeo.hs;
+    for (let i = 0; i < 10; i++) { const a = (i / 10) * 6.2832, sp = rand(18, 46); emitFx(x, y, Math.cos(a) * sp, Math.sin(a) * sp, rand(0.5, 0.9), rand(1.2, 2.2)); }
+  }
+
+  function updateNameCycle(dt, beat) {
+    const c = nameCycle; c.dt = dt;
+    if (c.stage === 'static') return;
+    if (c.stage === 'idle') { if (state.ignited && state.introT >= IGNITE + 1.0) setStage('ready'); }
+    else if (c.stage === 'gap') { c.t += dt; if (c.t >= CYCLE.gap) setStage('ready'); }
+    else if (c.stage !== 'ready') {
+      c.t += dt; c.clock += dt;
+      if (c.stage === 'form' && c.t >= CYCLE.form) { setStage('enter'); formBurst(); colourStep(); }
+      else if (c.stage === 'enter' && c.t >= CYCLE.enter) setStage('hold');
+      else if (c.stage === 'hold' && c.t >= CYCLE.hold) setStage('exit');
+      else if (c.stage === 'exit' && c.t >= CYCLE.exit) { setStage('gap'); hideLetters(); }
+    }
+    applyLetters(beat);
+  }
+
+  function applyLetters(beat) {
+    const c = nameCycle, st = c.stage;
+    if (st !== 'enter' && st !== 'hold' && st !== 'exit') { if (lettersShown) hideLetters(); return; }
+    lettersShown = true;
+    const n = letters.length, canEmit = !reduceMotion && c.dt > 0, thN = THEMES[state.themeKey];
+    for (let i = 0; i < n; i++) {
+      let lp;
+      if (st === 'enter') lp = smooth((c.t - i * (CYCLE.enter * 0.55) / Math.max(1, n - 1)) / (CYCLE.enter * 0.45));
+      else if (st === 'hold') lp = 1;
+      else lp = 1 - smooth((c.t - i * 0.035) / Math.max(0.3, CYCLE.exit - 0.035 * (n - 1)));
+      const s = letters[i].style, rise = st === 'exit' ? -(1 - lp) * 16 : (1 - lp) * 12;
+      s.opacity = lp.toFixed(3);
+      s.transform = `translateY(${rise.toFixed(1)}px) scale(${(0.9 + 0.1 * lp).toFixed(3)})`;
+      s.filter = lp < 0.995 ? `blur(${((1 - lp) * 6).toFixed(1)}px)` : 'none';
+      const wv = 0.5 + 0.5 * Math.sin(state.time * 2.2 - i * 0.6), cA = thN.spark, cB = thN.node;
+      s.color = `rgb(${Math.round(cA[0] + (cB[0] - cA[0]) * wv)},${Math.round(cA[1] + (cB[1] - cA[1]) * wv)},${Math.round(cA[2] + (cB[2] - cA[2]) * wv)})`;
+      const pt = letterPts[i];
+      if (canEmit && pt && letters[i].textContent.trim()) {
+        if (st === 'enter' && lp > 0.05 && lp < 0.9 && Math.random() < 0.55)
+          emitFx(pt.x + rand(-6, 6), pt.y + rand(-8, 8), rand(-10, 10), rand(-26, -6), rand(0.5, 0.9), rand(1.1, 2));
+        else if (st === 'exit' && lp > 0.05 && lp < 0.95 && Math.random() < 0.6)
+          emitFx(pt.x + rand(-6, 6), pt.y + rand(-8, 8), rand(-16, 16), rand(-50, -18), rand(0.6, 0.9), rand(1.1, 2.1));
+      }
+    }
+    if (st === 'hold' && canEmit && c.t >= c.nextSparkle && letterPts.length) {
+      c.nextSparkle = c.t + 0.09;
+      const pt = letterPts[Math.floor(Math.random() * letterPts.length)];
+      emitFx(pt.x + rand(-8, 8), pt.y + rand(-12, 8), rand(-4, 4), rand(-16, -7), rand(0.9, 1.4), rand(1.0, 1.8));
+    }
+    if (!reduceMotion) {
+      nameText.style.setProperty('--g', (0.35 + beat * 0.65).toFixed(3));
+      nameText.style.transform = `scale(${(1 + beat * 0.022).toFixed(4)})`;
+    }
+  }
+
+  // The little heartbeat line: real lub-dub complexes, then it climbs and traces a heart
+  const nameTrace = { X: [], Y: [], K: [], T: [], n: 0, lv: null };
+  function buildNameTrace() {
+    const cx = nameGeo.cx, hs = nameGeo.hs, baseY = nameGeo.ecgY, F = CYCLE.form;
+    const half = Math.min(state.w * 0.4, 230);
+    const ux = half / 68, uy = clamp(state.minDim * 0.0046, 1.1, 2.1);
+    const lub = [[0,0],[3,0],[4.5,1.4],[6,0],[8,0],[9,-2],[10.5,12],[12,-4.5],[13.5,0],[16,0],[18,2],[20,0]];
+    const dub = [[0,0],[2,0],[3,1],[4,0],[5.5,0],[6.2,-1.4],[7.2,7],[8.2,-2.8],[9.2,0],[11,0],[12.4,1.4],[14,0]];
+    const poly = [[cx - half, baseY]];
+    const add = (shape, at) => shape.forEach((p) => poly.push([cx - half + (at + p[0]) * ux, baseY - p[1] * uy]));
+    add(lub, 8); add(dub, 33);
+    poly.push([cx, baseY]);
+
+    const X = [], Y = [], K = [], T = [];
+    const push = (x, y, k) => { X.push(x); Y.push(y); K.push(k); T.push(0); };
+    push(poly[0][0], poly[0][1], 0);
+    for (let i = 1; i < poly.length; i++) {
+      const a = poly[i - 1], b = poly[i], len = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.ceil(len / 2));
+      for (let s = 1; s <= n; s++) push(a[0] + (b[0] - a[0]) * s / n, a[1] + (b[1] - a[1]) * s / n, 0);
+    }
+    const ecgEnd = X.length, N = 150;
+    for (let i = 1; i <= N; i++) { const p = heartPoint(Math.PI + (i / N) * Math.PI * 2); push(cx + p.x * hs, baseY + (p.y - 17) * hs, 1); }
+    const heartEnd = X.length;
+    for (let x = cx + 3; x < cx + half * 0.55; x += 3) push(x, baseY, 2);
+
+    const span = (from, to, t0, t1) => {
+      let tot = 0; const cum = [0];
+      for (let i = from + 1; i < to; i++) { tot += Math.hypot(X[i] - X[i - 1], Y[i] - Y[i - 1]); cum.push(tot); }
+      for (let i = from; i < to; i++) T[i] = t0 + (t1 - t0) * (tot ? cum[i - from] / tot : 0);
+    };
+    span(0, ecgEnd, 0, F * 0.5); span(ecgEnd, heartEnd, F * 0.5, F); span(heartEnd, X.length, F, F + 0.3);
+    nameTrace.X = X; nameTrace.Y = Y; nameTrace.K = K; nameTrace.T = T; nameTrace.n = X.length; nameTrace.lv = new Uint8Array(X.length);
+  }
+
+  function drawNameTrace(beat) {
+    const st = nameCycle.stage;
+    if (st !== 'form' && st !== 'enter' && st !== 'hold' && st !== 'exit') return;
+    const { X, Y, K, T, n, lv } = nameTrace, tt = nameCycle.clock, F = CYCLE.form, LV = 9;
+    if (!n) return;
+    const th = THEMES[state.themeKey], base = th.base, core = base.map((c) => Math.round(c + (255 - c) * 0.78));
+    const exitStart = F + CYCLE.enter + CYCLE.hold;
+    let heartB = 1;
+    if (tt >= F) {
+      heartB = 1 + ((0.5 + 0.22 * beat) - 1) * smooth((tt - F) / 0.5);
+      if (tt > exitStart) heartB *= 1 - smooth((tt - exitStart) / CYCLE.exit);
+    }
+    for (let i = 0; i < n; i++) {
+      if (T[i] > tt) { lv[i] = 0; continue; }
+      const age = tt - T[i];
+      const b = K[i] === 0 ? Math.pow(Math.max(0, 1 - age / 1.5), 1.4) : K[i] === 1 ? heartB : Math.max(0, 1 - age / 0.45);
+      lv[i] = Math.round(b * LV);
+    }
+    const lw = Math.max(1.5, state.minDim * 0.0028);
+    ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    for (let L = 1; L <= LV; L++) {
+      const a = L / LV;
+      for (let pass = 0; pass < 2; pass++) {
+        ctx.lineWidth = pass === 0 ? lw * 2.6 : lw;
+        ctx.strokeStyle = pass === 0 ? `rgba(${base[0]},${base[1]},${base[2]},${(a * 0.42).toFixed(3)})` : `rgba(${core[0]},${core[1]},${core[2]},${a.toFixed(3)})`;
+        ctx.beginPath();
+        let on = false;
+        for (let i = 0; i < n; i++) {
+          if (lv[i] === L) { if (!on) { ctx.moveTo(i > 0 ? X[i - 1] : X[i], i > 0 ? Y[i - 1] : Y[i]); on = true; } ctx.lineTo(X[i], Y[i]); }
+          else on = false;
+        }
+        ctx.stroke();
+      }
+    }
+    if (tt < F + 0.3) {
+      let hi = 0; while (hi < n - 1 && T[hi] < tt) hi++;
+      const r = lw * 5, g = ctx.createRadialGradient(X[hi], Y[hi], 0, X[hi], Y[hi], r);
+      g.addColorStop(0, 'rgba(255,255,255,.95)'); g.addColorStop(0.35, `rgba(${core[0]},${core[1]},${core[2]},.6)`); g.addColorStop(1, `rgba(${base[0]},${base[1]},${base[2]},0)`);
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(X[hi], Y[hi], r, 0, 6.2832); ctx.fill();
+      if (nameCycle.dt > 0 && !reduceMotion) for (let k = 0; k < 2; k++) emitFx(X[hi] + rand(-1, 1), Y[hi] + rand(-1, 1), rand(-14, 14), rand(-22, -4), rand(0.5, 0.9), rand(1, 2));
+    }
+    if (tt >= F * 0.9) {
+      const hx = nameGeo.cx, hy = nameGeo.ecgY - 14.4 * nameGeo.hs, r = nameGeo.hr * 2.3, a = heartB * 0.32 * (1 + beat * 0.6);
+      const g = ctx.createRadialGradient(hx, hy, 0, hx, hy, r);
+      g.addColorStop(0, `rgba(${core[0]},${core[1]},${core[2]},${a.toFixed(3)})`); g.addColorStop(1, `rgba(${base[0]},${base[1]},${base[2]},0)`);
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(hx, hy, r, 0, 6.2832); ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  /* ================================================================== *
+   *  The optional whisper: after SURPRISE_AFTER_BEATS heartbeats a tiny *
+   *  light leaves the heart and a short line fades in, then away.       *
+   * ================================================================== */
+  const surprise = { stage: 0, t: 0, sx: 0, sy: 0, cxp: 0, cyp: 0, ex: 0, ey: 0, x: 0, y: 0 };
+  function resetSurprise() { surprise.stage = 0; surprise.t = 0; whisperEl.classList.remove('show'); }
+  function updateSurprise(dt) {
+    const s = surprise;
+    if (s.stage === 0) {
+      if (heartbeat.lubs >= SURPRISE_AFTER_BEATS && state.ignited && nameCycle.stage !== 'form') {
+        s.stage = reduceMotion ? 2 : 1; s.t = 0;
+        s.sx = state.cx; s.sy = state.cy - 6 * state.scale; s.ex = nameGeo.wx; s.ey = nameGeo.wy + 14;
+        s.cxp = state.cx + (Math.random() < 0.5 ? -1 : 1) * state.minDim * 0.32; s.cyp = (s.sy + s.ey) / 2 - 30;
+        if (s.stage === 2) whisperEl.classList.add('show');
+      }
+    } else if (s.stage === 1) {
+      s.t += dt; const p = smooth(s.t / 2.4), q = 1 - p;
+      s.x = q * q * s.sx + 2 * q * p * s.cxp + p * p * s.ex; s.y = q * q * s.sy + 2 * q * p * s.cyp + p * p * s.ey;
+      if (dt > 0) emitFx(s.x + rand(-2, 2), s.y + rand(-2, 2), rand(-6, 6), rand(-6, 6), rand(0.5, 0.9), rand(1, 1.8));
+      if (s.t >= 2.4) { s.stage = 2; s.t = 0; whisperEl.classList.add('show'); }
+    } else if (s.stage === 2) {
+      s.t += dt; if (s.t > 8) { whisperEl.classList.remove('show'); s.stage = 3; }
+    }
+  }
+  function drawSurpriseHead() {
+    if (surprise.stage !== 1) return;
+    const s = 22;
+    ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 1;
+    ctx.drawImage(fxSprite, surprise.x - s / 2, surprise.y - s / 2, s, s);
+    ctx.restore();
+  }
+
+  /* 2D stars: only used when the 3D layer is not available (it brings its own sky) */
+  const stars2d = Array.from({ length: 110 }, () => ({ x: Math.random(), y: Math.random(), r: rand(0.4, 1.2), sp: rand(0.8, 2.6), ph: rand(0, 6.28), a: rand(0.25, 0.8) }));
+  function drawStars2d(fade) {
+    if (constellation.ready || fade <= 0.01) return;
+    ctx.save();
+    for (const s of stars2d) {
+      const tw = 0.55 + 0.45 * Math.sin(state.time * s.sp + s.ph);
+      ctx.fillStyle = `rgba(225,232,255,${(s.a * tw * fade).toFixed(3)})`;
+      ctx.beginPath(); ctx.arc(s.x * state.w, s.y * state.h, s.r, 0, 6.2832); ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  /* ================================================================== *
+   *  3D constellation heart (Three.js, loaded lazily from the CDN).     *
+   *  Technique from the Celestial Constellation source: 420 stars on a  *
+   *  parametric heart, proximity filaments, travelling signals, red     *
+   *  streams, bloom. It renders into its own canvas BEHIND the original *
+   *  heart and takes its beat, colour and surge from the shared state.  *
+   * ================================================================== */
+  const constellation = { ready: false, update() {}, resize() {}, setMode() {}, surge() {}, setTheme() {}, dispose() {} };
+  const cin = { reveal: 0, fade: 0, beat: 0, sinceLub: 0, surge: 0, px: 0, py: 0, active: false };
+  function applyConstellationLayout() {
+    if (constellation.ready) constellation.resize(state.w, state.h, state.dpr, state.cx, state.cy, state.scale);
+  }
+
+  async function loadConstellation() {
+    let T, OrbitControls, EffectComposer, RenderPass, UnrealBloomPass;
+    try {
+      const mods = await Promise.all([
+        import('three'),
+        import('three/addons/controls/OrbitControls.js'),
+        import('three/addons/postprocessing/EffectComposer.js'),
+        import('three/addons/postprocessing/RenderPass.js'),
+        import('three/addons/postprocessing/UnrealBloomPass.js')
+      ]);
+      T = mods[0]; OrbitControls = mods[1].OrbitControls; EffectComposer = mods[2].EffectComposer;
+      RenderPass = mods[3].RenderPass; UnrealBloomPass = mods[4].UnrealBloomPass;
+    } catch (err) {
+      console.info('[heart-snow] 3D constellation layer unavailable (offline or blocked CDN); running the original Heart Snow only.');
+      constellationFailed = true;
+      return;
+    }
+    try {
+      Object.assign(constellation, buildConstellation(T, OrbitControls, EffectComposer, RenderPass, UnrealBloomPass));
+      constellation.setTheme(THEMES[state.themeKey]);
+      constellation.ready = true;
+      $('mode').hidden = false;
+      applyMode();
+      layout();
+    } catch (err) {
+      console.warn('[heart-snow] 3D constellation layer failed to start; continuing without it.', err);
+      constellation.ready = false; constellationFailed = true;
+      try { constellation.dispose(); } catch (e) { /* nothing to clean up */ }
+    }
+  }
+
+  function buildConstellation(T, OrbitControls, EffectComposer, RenderPass, UnrealBloomPass) {
+    const canvas = $('space');
+    const renderer = new T.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance' });
+    renderer.setClearColor(0x000000, 1);
+
+    const NODE_COUNT = 420, SKY_COUNT = 2400;
+    const MAX_CONNECTIONS = 2600, SIGNAL_COUNT = small ? 45 : 65;
+    const STREAM_COUNT = small ? 70 : 130, SEG = 14, CONTOUR_PTS = 10;
+    let lost = false, flowMode = 'constellation', prevMode = 'constellation', blend = 1, surgeLocal = 0, absorption = 0, frame = 0, lastEdges = 0;
+    const tn = { r: 1, g: 0.09, b: 0.23 }, sp = { r: 1, g: 0.88, b: 0.9 }, nd = { r: 1, g: 0.36, b: 0.46 };
+
+    const scene = new T.Scene();
+    scene.fog = new T.FogExp2(0x000000, 0.0032);
+    const camera = new T.PerspectiveCamera(46, 1, 0.1, 600);
+    camera.position.set(0, 0, 58);
+    const controls = new OrbitControls(camera, canvas);
+    controls.enableDamping = true; controls.dampingFactor = 0.06; controls.enableZoom = false; controls.enablePan = false;
+    controls.rotateSpeed = 0.5;
+    controls.minAzimuthAngle = -0.9; controls.maxAzimuthAngle = 0.9;
+    controls.minPolarAngle = Math.PI / 2 - 0.32; controls.maxPolarAngle = Math.PI / 2 + 0.32;
+
+    const composer = new EffectComposer(renderer);
+    composer.addPass(new RenderPass(scene, camera));
+    const bloom = new UnrealBloomPass(new T.Vector2(256, 256), 0.95, 0.55, 0.14);
+    composer.addPass(bloom);
+
+    canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; canvas.style.opacity = '0'; });
+
+    // soft star sprite
+    const sc = document.createElement('canvas'); sc.width = sc.height = 64;
+    const sx = sc.getContext('2d'), sg = sx.createRadialGradient(32, 32, 0, 32, 32, 32);
+    sg.addColorStop(0, 'rgba(255,255,255,1)'); sg.addColorStop(0.18, 'rgba(255,235,240,.9)');
+    sg.addColorStop(0.45, 'rgba(255,120,150,.25)'); sg.addColorStop(1, 'rgba(0,0,0,0)');
+    sx.fillStyle = sg; sx.fillRect(0, 0, 64, 64);
+    const starTexture = new T.CanvasTexture(sc);
+    const additive = { transparent: true, depthWrite: false, blending: T.AdditiveBlending };
+
+    // celestial dome: two layers that twinkle out of phase
+    function makeSky(count) {
+      const pos = new Float32Array(count * 3), col = new Float32Array(count * 3);
+      for (let i = 0; i < count; i++) {
+        const r = 75 + Math.random() * 220, th = Math.random() * Math.PI * 2, ph = Math.acos(2 * Math.random() - 1);
+        pos[i * 3] = r * Math.sin(ph) * Math.cos(th); pos[i * 3 + 1] = r * Math.sin(ph) * Math.sin(th); pos[i * 3 + 2] = r * Math.cos(ph);
+        const tint = Math.random(), br = 0.45 + Math.random() * 0.55;
+        const c = tint < 0.25 ? [0.72, 0.84, 1] : tint < 0.85 ? [0.96, 0.96, 1] : [1, 0.65, 0.72];
+        col[i * 3] = c[0] * br; col[i * 3 + 1] = c[1] * br; col[i * 3 + 2] = c[2] * br;
+      }
+      const g = new T.BufferGeometry();
+      g.setAttribute('position', new T.BufferAttribute(pos, 3)); g.setAttribute('color', new T.BufferAttribute(col, 3));
+      const m = new T.PointsMaterial(Object.assign({ size: 0.75, map: starTexture, vertexColors: true, opacity: 0.8 }, additive));
+      const p = new T.Points(g, m); p.frustumCulled = false; scene.add(p); return p;
+    }
+    const skyA = makeSky(SKY_COUNT / 2), skyB = makeSky(SKY_COUNT / 2);
+
+    function getHeartPoint(u, v, scale, out) {
+      const s = Math.sin(u), s3 = s * s * s;
+      const x = 16 * s3 * Math.cos(v), y = 13 * Math.cos(u) - 5 * Math.cos(2 * u) - 2 * Math.cos(3 * u) - Math.cos(4 * u), z = 7.8 * s3 * Math.sin(v);
+      return out.set(x * scale, (y + 2.5) * scale, z * scale);
+    }
+
+    const heartGroup = new T.Group(); scene.add(heartGroup);
+    const nodeData = [], nodePositions = Array.from({ length: NODE_COUNT }, () => new T.Vector3());
+    for (let i = 0; i < NODE_COUNT; i++) {
+      const layer = i < 310 ? 0 : 1, countIn = layer === 0 ? 310 : 110, idx = layer === 0 ? i : i - 310, major = i % 9 === 0;
+      nodeData.push({ t: idx / countIn, baseV: Math.PI * (1 + Math.sqrt(5)) * i, layer, strand: i % 2, major,
+        baseScale: major ? 1.75 : layer === 1 ? 1.15 : 0.85, tPhase: Math.random() * Math.PI * 2, tSpeed: 2 + Math.random() * 3.5,
+        sel: (i * 31 + 17) % 4 === 0 });
+    }
+    const nodeMesh = new T.InstancedMesh(new T.SphereGeometry(0.11, 8, 8), new T.MeshBasicMaterial({ color: 0xffffff }), NODE_COUNT);
+    nodeMesh.frustumCulled = false;
+    const tempColor = new T.Color(), dummy = new T.Object3D();
+    for (let i = 0; i < NODE_COUNT; i++) { tempColor.setRGB(1.2, 0.12, 0.26); nodeMesh.setColorAt(i, tempColor); }
+    heartGroup.add(nodeMesh);
+
+    const haloPos = new Float32Array(NODE_COUNT * 3), haloCol = new Float32Array(NODE_COUNT * 3);
+    const haloGeo = new T.BufferGeometry();
+    haloGeo.setAttribute('position', new T.BufferAttribute(haloPos, 3)); haloGeo.setAttribute('color', new T.BufferAttribute(haloCol, 3));
+    const starHalos = new T.Points(haloGeo, new T.PointsMaterial(Object.assign({ size: 0.95, map: starTexture, vertexColors: true, opacity: 0.95 }, additive)));
+    starHalos.frustumCulled = false; heartGroup.add(starHalos);
+
+    const linePos = new Float32Array(MAX_CONNECTIONS * 6), lineCol = new Float32Array(MAX_CONNECTIONS * 6);
+    const edgeA = new Uint16Array(MAX_CONNECTIONS), edgeB = new Uint16Array(MAX_CONNECTIONS);
+    const synGeo = new T.BufferGeometry();
+    synGeo.setAttribute('position', new T.BufferAttribute(linePos, 3)); synGeo.setAttribute('color', new T.BufferAttribute(lineCol, 3));
+    synGeo.setDrawRange(0, 0);
+    const synMat = new T.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.65, blending: T.AdditiveBlending });
+    const synLines = new T.LineSegments(synGeo, synMat); synLines.frustumCulled = false; heartGroup.add(synLines);
+
+    const sigPos = new Float32Array(SIGNAL_COUNT * 3), sigGeo = new T.BufferGeometry();
+    sigGeo.setAttribute('position', new T.BufferAttribute(sigPos, 3));
+    const sigPts = new T.Points(sigGeo, new T.PointsMaterial(Object.assign({ color: 0xffffff, size: 0.55, map: starTexture, opacity: 1 }, additive)));
+    sigPts.frustumCulled = false; heartGroup.add(sigPts);
+    const signals = Array.from({ length: SIGNAL_COUNT }, () => ({ edge: 0, progress: Math.random(), speed: 0.028 + Math.random() * 0.038 }));
+
+    // one brighter light that circles the heart contour now and then
+    const conPos = new Float32Array(CONTOUR_PTS * 3), conCol = new Float32Array(CONTOUR_PTS * 3), conGeo = new T.BufferGeometry();
+    conGeo.setAttribute('position', new T.BufferAttribute(conPos, 3)); conGeo.setAttribute('color', new T.BufferAttribute(conCol, 3));
+    const conPts = new T.Points(conGeo, new T.PointsMaterial(Object.assign({ size: 1.15, map: starTexture, vertexColors: true, opacity: 1 }, additive)));
+    conPts.frustumCulled = false; heartGroup.add(conPts);
+    let conS = 0; const tmpV = new T.Vector3();
+
+    // red energy streams converging into the heart: ONE line-segment object, no per-frame allocation
+    const sStart = new Float32Array(STREAM_COUNT * 3), sCtrl = new Float32Array(STREAM_COUNT * 3), sTarget = new Uint16Array(STREAM_COUNT);
+    const sProg = new Float32Array(STREAM_COUNT), sSpeed = new Float32Array(STREAM_COUNT), sTail = new Float32Array(STREAM_COUNT);
+    const strPos = new Float32Array(STREAM_COUNT * (SEG - 1) * 6), strCol = new Float32Array(STREAM_COUNT * (SEG - 1) * 6);
+    const pX = new Float32Array(SEG), pY = new Float32Array(SEG), pZ = new Float32Array(SEG);
+    const strGeo = new T.BufferGeometry();
+    strGeo.setAttribute('position', new T.BufferAttribute(strPos, 3)); strGeo.setAttribute('color', new T.BufferAttribute(strCol, 3));
+    const streams = new T.LineSegments(strGeo, new T.LineBasicMaterial({ vertexColors: true, transparent: true, blending: T.AdditiveBlending }));
+    streams.frustumCulled = false; scene.add(streams);
+    function resetStream(i, initial, burst) {
+      sTarget[i] = Math.floor(Math.random() * NODE_COUNT);
+      const th = Math.random() * Math.PI * 2, ph = Math.acos(2 * Math.random() - 1), rad = initial ? 18 + Math.random() * 35 : 35 + Math.random() * 25;
+      const x = rad * Math.sin(ph) * Math.cos(th), y = rad * Math.sin(ph) * Math.sin(th), z = rad * Math.cos(ph), tp = nodePositions[sTarget[i]];
+      sStart[i * 3] = x; sStart[i * 3 + 1] = y; sStart[i * 3 + 2] = z;
+      sCtrl[i * 3] = (x + tp.x) / 2 + (Math.random() - 0.5) * 20; sCtrl[i * 3 + 1] = (y + tp.y) / 2 + (Math.random() - 0.5) * 20; sCtrl[i * 3 + 2] = (z + tp.z) / 2 + (Math.random() - 0.5) * 20;
+      sProg[i] = initial ? Math.random() * 0.85 : 0; sSpeed[i] = (0.015 + Math.random() * 0.02) * burst; sTail[i] = 0.2 + Math.random() * 0.16;
+    }
+
+    let front = 2, _u = 0, _v = 0;
+    const tmpP = new T.Vector3();
+    function modeUV(mode, d, i, t) {
+      if (mode === 'constellation') {
+        _u = Math.acos(1 - 2 * ((1 + d.t - t * 0.045) % 1)); _v = d.baseV + t * 0.28 * (d.layer === 1 ? -1.2 : 1) + Math.sin(_u * 4 + t * 1.2) * 0.18;
+      } else {
+        _u = Math.acos(1 - 2 * ((1 + d.t - t * 0.085) % 1)); _v = d.baseV + t * 0.62 * (d.layer === 1 ? -1.4 : 1) + Math.sin(_u * 3 - t * 2.2) * 0.26;
+      }
+    }
+    const reachOf = (m) => (m === 'constellation' ? 3.05 : 2.75) * (small ? 0.92 : 1);
+    function updatePattern(t, pulse, manual, since) {
+      const be = blend * blend * (3 - 2 * blend);
+      const maxD = blend < 1 ? reachOf(prevMode) + (reachOf(flowMode) - reachOf(prevMode)) * be : reachOf(flowMode), maxDSq = maxD * maxD;
+      for (let i = 0; i < NODE_COUNT; i++) {
+        const d = nodeData[i], sc = d.layer === 1 ? 0.42 : 0.65;
+        modeUV(flowMode, d, i, t); const u = _u;
+        getHeartPoint(_u, _v, sc, nodePositions[i]);
+        if (blend < 1) { modeUV(prevMode, d, i, t); getHeartPoint(_u, _v, sc, tmpP); tmpP.lerp(nodePositions[i], be); nodePositions[i].copy(tmpP); }
+        const twinkle = 0.75 + 0.35 * Math.sin(t * d.tSpeed + d.tPhase), wave = Math.max(0, Math.sin(u * 3.5 - t * 5));
+        dummy.position.copy(nodePositions[i]); dummy.scale.setScalar(d.baseScale * twinkle * (1 + wave * 0.35 + pulse * 0.28 + manual * 0.35)); dummy.updateMatrix();
+        nodeMesh.setMatrixAt(i, dummy.matrix);
+        haloPos[i * 3] = nodePositions[i].x; haloPos[i * 3 + 1] = nodePositions[i].y; haloPos[i * 3 + 2] = nodePositions[i].z;
+        const heat = Math.min(1, wave * 0.55 + pulse * 0.5 + manual * 0.65);
+        if (d.major) tempColor.setRGB(sp.r * (1.25 + heat * 0.6), sp.g * (1.2 + heat * 0.5), sp.b * (1.2 + heat * 0.5));
+        else { const k = 1.2 + heat * 1.1, h3 = heat * 0.3; tempColor.setRGB(tn.r * k + h3, tn.g * k + h3, tn.b * k + h3); }
+        nodeMesh.setColorAt(i, tempColor);
+        haloCol[i * 3] = tempColor.r; haloCol[i * 3 + 1] = tempColor.g; haloCol[i * 3 + 2] = tempColor.b;
+      }
+      nodeMesh.instanceMatrix.needsUpdate = true; if (nodeMesh.instanceColor) nodeMesh.instanceColor.needsUpdate = true;
+      haloGeo.attributes.position.needsUpdate = true; haloGeo.attributes.color.needsUpdate = true;
+
+      // filaments; a wave of light climbs the selected ones after every lub
+      front = since / 0.62;
+      const boost = 1 + pulse * 0.75 + manual * 0.9;
+      let n = 0;
+      for (let i = 0; i < NODE_COUNT && n < MAX_CONNECTIONS; i++) {
+        const p1 = nodePositions[i];
+        for (let j = i + 1; j < NODE_COUNT; j++) {
+          const p2 = nodePositions[j], dx = p1.x - p2.x, dy = p1.y - p2.y, dz = p1.z - p2.z, dSq = dx * dx + dy * dy + dz * dz;
+          if (dSq >= maxDSq) continue;
+          if (n >= MAX_CONNECTIONS) break;
+          const a = 0.4 + 0.6 * (1 - Math.sqrt(dSq) / maxD), o = n * 6;
+          linePos[o] = p1.x; linePos[o + 1] = p1.y; linePos[o + 2] = p1.z; linePos[o + 3] = p2.x; linePos[o + 4] = p2.y; linePos[o + 5] = p2.z;
+          let gl = 0;
+          if (front < 1.2 && nodeData[i].sel) { const ny = ((p1.y + p2.y) * 0.5 + 9.5) / 19 - front; gl = Math.exp(-(ny * ny) / 0.03) * 1.1; }
+          const r = (tn.r * 1.15 * a + sp.r * gl * 0.8) * boost, g = (tn.g * 1.15 * a + sp.g * gl * 0.8) * boost, b = (tn.b * 1.15 * a + sp.b * gl * 0.8) * boost;
+          lineCol[o] = r; lineCol[o + 1] = g; lineCol[o + 2] = b; lineCol[o + 3] = r; lineCol[o + 4] = g; lineCol[o + 5] = b;
+          edgeA[n] = i; edgeB[n] = j; n++;
+        }
+      }
+      lastEdges = n; synGeo.setDrawRange(0, n * 2);
+      synGeo.attributes.position.needsUpdate = true; synGeo.attributes.color.needsUpdate = true;
+    }
+
+    function updateSignals(dt, pulse, manual) {
+      if (lastEdges > 0) {
+        const mult = 60 * dt * (1 + pulse + manual * 1.5);
+        for (let s = 0; s < SIGNAL_COUNT; s++) {
+          const sig = signals[s]; sig.progress += sig.speed * mult;
+          if (sig.progress >= 1 || sig.edge >= lastEdges) { sig.progress = 0; sig.edge = Math.floor(Math.random() * lastEdges); }
+          const pa = nodePositions[edgeA[sig.edge]], pb = nodePositions[edgeB[sig.edge]];
+          sigPos[s * 3] = pa.x + (pb.x - pa.x) * sig.progress; sigPos[s * 3 + 1] = pa.y + (pb.y - pa.y) * sig.progress; sigPos[s * 3 + 2] = pa.z + (pb.z - pa.z) * sig.progress;
+        }
+        sigGeo.attributes.position.needsUpdate = true;
+      }
+      conS = (conS + dt * 1.6 * (1 + manual)) % (Math.PI * 2);
+      for (let k = 0; k < CONTOUR_PTS; k++) {
+        const s = ((conS - k * 0.09) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
+        if (s < Math.PI) getHeartPoint(s, 0, 0.67, tmpV); else getHeartPoint(Math.PI * 2 - s, Math.PI, 0.67, tmpV);
+        conPos[k * 3] = tmpV.x; conPos[k * 3 + 1] = tmpV.y; conPos[k * 3 + 2] = tmpV.z;
+        const f = Math.pow(1 - k / CONTOUR_PTS, 2) * (0.55 + 0.45 * pulse);
+        conCol[k * 3] = sp.r * f * 1.5; conCol[k * 3 + 1] = sp.g * f * 1.5; conCol[k * 3 + 2] = sp.b * f * 1.5;
+      }
+      conGeo.attributes.position.needsUpdate = true; conGeo.attributes.color.needsUpdate = true;
+    }
+
+    function updateStreams(dt, boost) {
+      heartGroup.updateMatrixWorld(true);
+      let impacts = 0; const mw = heartGroup.matrixWorld, mult = 60 * dt * boost;
+      for (let i = 0; i < STREAM_COUNT; i++) {
+        sProg[i] += sSpeed[i] * mult;
+        if (sProg[i] - sTail[i] >= 1) { resetStream(i, false, 1); impacts++; }
+        tmpV.copy(nodePositions[sTarget[i]]).applyMatrix4(mw);
+        const tx = tmpV.x, ty = tmpV.y, tz = tmpV.z, i3 = i * 3;
+        for (let k = 0; k < SEG; k++) {
+          const ratio = k / (SEG - 1), tt = Math.max(0, Math.min(1, sProg[i] - (1 - ratio) * sTail[i])), iv = 1 - tt;
+          pX[k] = iv * iv * sStart[i3] + 2 * iv * tt * sCtrl[i3] + tt * tt * tx;
+          pY[k] = iv * iv * sStart[i3 + 1] + 2 * iv * tt * sCtrl[i3 + 1] + tt * tt * ty;
+          pZ[k] = iv * iv * sStart[i3 + 2] + 2 * iv * tt * sCtrl[i3 + 2] + tt * tt * tz;
+        }
+        for (let k = 0; k < SEG - 1; k++) {
+          const o = (i * (SEG - 1) + k) * 6;
+          strPos[o] = pX[k]; strPos[o + 1] = pY[k]; strPos[o + 2] = pZ[k]; strPos[o + 3] = pX[k + 1]; strPos[o + 4] = pY[k + 1]; strPos[o + 5] = pZ[k + 1];
+          for (let e = 0; e < 2; e++) {
+            const ratio = (k + e) / (SEG - 1), inten = ratio * ratio, head = ratio > 0.86 ? 0.55 : 0, q = o + e * 3;
+            strCol[q] = inten * (tn.r * 1.65 + sp.r * head); strCol[q + 1] = inten * (tn.g * 1.65 + sp.g * head); strCol[q + 2] = inten * (tn.b * 1.65 + sp.b * head);
+          }
+        }
+      }
+      strGeo.attributes.position.needsUpdate = true; strGeo.attributes.color.needsUpdate = true;
+      return impacts;
+    }
+
+    const par = { x: 0, y: 0 };
+    let lastOpacity = -1;
+    function update(dt, time, c) {
+      if (lost) return;
+      surgeLocal = Math.max(0, surgeLocal - dt * 1.3);
+      blend = Math.min(1, blend + dt / 1.8);
+      const manual = Math.max(surgeLocal, c.surge * 1.5), pulse = c.beat, reveal = c.reveal;
+      const op = Math.round(0.85 * c.fade * 100) / 100;
+      if (op !== lastOpacity) { canvas.style.opacity = String(op); lastOpacity = op; }
+
+      skyA.material.opacity = 0.62 + 0.22 * Math.sin(time * 1.3);
+      skyB.material.opacity = 0.62 + 0.22 * Math.sin(time * 1.3 + 2.4);
+      skyA.rotation.y = time * 0.008; skyB.rotation.y = time * 0.008;
+
+      const show = reveal > 0.01;
+      heartGroup.visible = show; streams.visible = reveal > 0.3;
+      if (show) {
+        frame++;
+        if (!small || frame % 2 === 0 || dt === 0) updatePattern(time, pulse, manual, c.sinceLub);
+        updateSignals(dt, pulse, manual);
+        par.x += ((c.active ? c.px : 0) - par.x) * Math.min(1, dt * 3.2); par.y += ((c.active ? c.py : 0) - par.y) * Math.min(1, dt * 3.2);
+        heartGroup.rotation.y = Math.sin(time * 0.32) * 0.5 + par.x * 0.35; heartGroup.rotation.x = par.y * 0.16;
+        heartGroup.position.y = Math.sin(time * 1.1) * 0.3;
+        heartGroup.scale.setScalar((0.2 + 0.8 * reveal) * (1 + pulse * 0.1 + absorption * 0.02 + manual * 0.05));
+        if (streams.visible) absorption = Math.min(1.6, absorption * Math.pow(0.92, dt * 60) + updateStreams(dt, 1 + manual * 1.3) * 0.11);
+        synMat.opacity = Math.min(1, 0.42 + pulse * 0.45 + absorption * 0.22 + manual * 0.3);
+      }
+      bloom.strength = 0.95 + pulse * 0.45 + absorption * 0.25 + manual * 0.5;
+      controls.update();
+      composer.render();
+    }
+
+    function resize(w, h, dpr, cx, cy, scale) {
+      const pr = Math.min(dpr, small ? 1.25 : 1.75);
+      renderer.setPixelRatio(pr); renderer.setSize(w, h, false);
+      composer.setPixelRatio(pr); composer.setSize(w, h);
+      camera.aspect = w / h;
+      // fit the heart a little larger than the canvas heart and centre it on the same point
+      const tanH = Math.tan(T.MathUtils.degToRad(camera.fov * 0.5));
+      const d = 10.4 * h / (2 * 16 * scale * 1.14 * tanH), upp = 2 * d * tanH / h, off = ((cy + 1.4 * scale) - h / 2) * upp;
+      camera.position.set(0, off, d); controls.target.set(0, off, 0);
+      camera.updateProjectionMatrix(); controls.update();
+    }
+
+    function setTheme(th) {
+      tn.r = th.base[0] / 255; tn.g = th.base[1] / 255; tn.b = th.base[2] / 255;
+      sp.r = th.spark[0] / 255; sp.g = th.spark[1] / 255; sp.b = th.spark[2] / 255;
+      nd.r = th.node[0] / 255; nd.g = th.node[1] / 255; nd.b = th.node[2] / 255;
+    }
+    function setMode(m) { if (m === flowMode) return; prevMode = flowMode; flowMode = m; blend = 0; surgeLocal = Math.max(surgeLocal, 0.35); }
+    function surge() { surgeLocal = 1; for (let i = 0; i < STREAM_COUNT * 0.42; i++) resetStream(Math.floor(Math.random() * STREAM_COUNT), false, 1.9); }
+    function dispose() {
+      [skyA, skyB, starHalos, synLines, sigPts, conPts, streams, nodeMesh].forEach((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
+      starTexture.dispose(); controls.dispose(); if (composer.dispose) composer.dispose(); renderer.dispose();
+    }
+
+    for (let i = 0; i < STREAM_COUNT; i++) resetStream(i, true, 1);
+    updatePattern(0, 0, 0, 2);
+    return { update, resize, setMode, surge, setTheme, dispose };
+  }
+
+  /* ================================================================== *
+   *  Main loop                                                           *
+   * ================================================================== */
+  let last = performance.now(), dtAvg = 1 / 60;
+  const halo = document.querySelector('.halo'), haloI = halo.firstElementChild, dotEl = document.querySelector('.dot');
+
+  let spaceFrozen = false;
+  function render(now) {
+    if (spaceFrozen) { last = now; requestAnimationFrame(render); return; }
+    const raw = Math.min((now - last) / 1000, 0.05);
+    last = now;
+    dtAvg += (raw - dtAvg) * 0.2;
+    const dt = raw === 0 ? 0 : dtAvg;
+    const sdt = state.playing ? dt : 0;
+    if (state.pointer.active) { const k = Math.min(1, dt * 14); state.pointer.x += (state.pointer.tx - state.pointer.x) * k; state.pointer.y += (state.pointer.ty - state.pointer.y) * k; }      // every system below advances on this, so Pause freezes all of them
+
+    if (state.playing) {
+      state.time += dt;
+      state.introT = Math.min(state.introT + dt, 1000);
+      state.surge = Math.max(0, state.surge - dt * 1.75);
+      state.flash = Math.max(0, state.flash - dt * 2.2);
+      if (state.introT >= IGNITE) state.beatPhase += dt * (state.bpm / 60);
+      updateWind(dt);
+    }
+    if (!state.ignited && state.introT >= IGNITE) {
+      state.ignited = true; state.flash = 1; addRing(1.4);
+      state.beatPhase = 0.03; resetHeartbeat();
+    }
+    if (state.ignited && state.introT >= IGNITE) tickHeartbeat();
+
+    const reveal = smooth((state.introT - IGNITE) / 1.8);
+    const beat = reveal > 0 ? heartbeatWave(state.beatPhase) : 0;
+    const rotY = Math.sin(state.time * 0.48) * 0.26;
+    tickSequence(sdt);
+    updateColour(sdt, beat);
+    const th = THEMES[state.themeKey];
+    const { w, h } = state;
+
+    halo.style.opacity = reveal.toFixed(3);
+    haloI.style.transform = `scale(${(0.95 + beat * 0.14).toFixed(3)})`;
+    haloI.style.opacity = (0.72 + beat * 0.28).toFixed(3);
+    dotEl.style.transform = `scale(${(0.9 + beat * 0.45).toFixed(3)})`;
+    dotEl.style.opacity = (0.75 + beat * 0.25).toFixed(3);
+    document.body.classList.toggle('lit', reveal > 0.25);
+
+    ctx.clearRect(0, 0, w, h);
+
+    // drifting dust
+    for (const d of state.dust) {
+      if (state.playing) { d.x = (d.x + d.vx + 1) % 1; d.y = (d.y + d.vy + 1) % 1; }
+      const tw = 0.6 + 0.4 * Math.sin(state.time * 2 + d.phase);
+      ctx.fillStyle = `rgba(${th.base[0]},${th.base[1]},${th.base[2]},${(d.alpha * tw * (0.35 + 0.65 * reveal)).toFixed(3)})`;
+      ctx.beginPath(); ctx.arc(d.x * w, d.y * h, d.r, 0, 6.2832); ctx.fill();
+    }
+
+    drawStars2d(smooth(state.introT / IGNITE));
+
+    // intro line
+    drawIntro(state.introT);
+
+    // the heart
+    if (reveal > 0.001) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      const threads = state.threads;
+      for (let i = 0; i < threads.length; i++) {
+        const t = threads[i];
+        const local = smooth((reveal - t.d * 0.55) / 0.45);
+        if (local <= 0.002) continue;
+        const proj = t.pts.map((p) => projectPoint(p, t.z, beat, rotY, state.time));
+        const shimmer = 0.72 + 0.28 * Math.sin(state.time * t.speed + t.phase);
+        const alpha = Math.min(0.9, t.alpha * shimmer * (1 + beat * 0.45 + state.surge * 0.85)) * local;
+        const rgb = t.type === 'contour' ? th.base : t.type === 'core' ? th.mid : th.deep;
+        ctx.beginPath(); ctx.moveTo(proj[0].x, proj[0].y);
+        for (let j = 1; j < proj.length - 1; j++) {
+          ctx.quadraticCurveTo(proj[j].x, proj[j].y, (proj[j].x + proj[j + 1].x) / 2, (proj[j].y + proj[j + 1].y) / 2);
+        }
+        const l = proj[proj.length - 1]; ctx.lineTo(l.x, l.y);
+        ctx.strokeStyle = `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${alpha.toFixed(3)})`;
+        ctx.lineWidth = t.width * (0.95 + beat * 0.2);
+        ctx.stroke();
+      }
+
+      for (const p of state.pulses) {
+        const t = threads[p.idx]; if (!t) continue;
+        if (state.playing) {
+          p.progress += dt * p.speed * (state.bpm / 68) * (1 + state.surge * 1.4) * p.dir;
+          if (p.progress > 1.15 || p.progress < -0.15) {
+            p.idx = Math.floor(Math.random() * threads.length); p.dir = Math.random() < 0.5 ? 1 : -1;
+            p.progress = p.dir === 1 ? -0.05 : 1.05;
+          }
+        }
+        if (reveal < 0.35) continue;
+        const headT = clamp01(p.progress), tailT = clamp01(p.progress - p.length * p.dir);
+        if (Math.abs(headT - tailT) < 0.01) continue;
+        const trail = [];
+        for (let s = 0; s <= 6; s++) trail.push(projectPoint(sampleThread(t.pts, tailT + (headT - tailT) * (s / 6)), t.z, beat, rotY, state.time));
+        const a = trail[0], e = trail[6], br = p.brightness * smooth((reveal - 0.35) / 0.65);
+        const g = ctx.createLinearGradient(a.x, a.y, e.x, e.y);
+        g.addColorStop(0, `rgba(${th.base[0]},${th.base[1]},${th.base[2]},0)`);
+        g.addColorStop(0.65, `rgba(${th.base[0]},${th.base[1]},${th.base[2]},${(0.65 * br).toFixed(3)})`);
+        g.addColorStop(1, `rgba(${th.spark[0]},${th.spark[1]},${th.spark[2]},${(0.95 * br).toFixed(3)})`);
+        ctx.beginPath(); ctx.moveTo(trail[0].x, trail[0].y);
+        for (let s = 1; s < trail.length; s++) ctx.lineTo(trail[s].x, trail[s].y);
+        ctx.strokeStyle = g; ctx.lineWidth = t.width * 1.9 + 0.65; ctx.stroke();
+        const hr = 5.5 + beat * 3;
+        const hg = ctx.createRadialGradient(e.x, e.y, 0, e.x, e.y, hr);
+        hg.addColorStop(0, `rgba(${th.spark[0]},${th.spark[1]},${th.spark[2]},${(0.95 * br).toFixed(3)})`);
+        hg.addColorStop(0.4, `rgba(${th.base[0]},${th.base[1]},${th.base[2]},${(0.55 * br).toFixed(3)})`);
+        hg.addColorStop(1, `rgba(${th.base[0]},${th.base[1]},${th.base[2]},0)`);
+        ctx.fillStyle = hg; ctx.beginPath(); ctx.arc(e.x, e.y, hr, 0, 6.2832); ctx.fill();
+      }
+
+      for (const n of state.nodes) {
+        const p = projectPoint(n, n.z, beat, rotY, state.time);
+        const flare = 0.5 + 0.5 * Math.sin(state.time * 3.1 + n.phase);
+        const r = n.radius * (0.85 + beat * 0.45 + state.surge * 0.55) * reveal;
+        const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, r * 3.4);
+        g.addColorStop(0, `rgba(${th.spark[0]},${th.spark[1]},${th.spark[2]},${((0.75 * flare + 0.2) * reveal).toFixed(3)})`);
+        g.addColorStop(0.35, `rgba(${th.node[0]},${th.node[1]},${th.node[2]},${((0.45 * flare + 0.1) * reveal).toFixed(3)})`);
+        g.addColorStop(1, `rgba(${th.base[0]},${th.base[1]},${th.base[2]},0)`);
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(p.x, p.y, r * 3.4, 0, 6.2832); ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    drawRingsAndFlash();
+    updateNameCycle(sdt, beat);
+    drawNameTrace(beat);
+    updateFx(sdt); drawRipples(sdt); updateSurprise(sdt);
+    drawFx(); drawSurpriseHead();
+
+    // cheap bloom: shrink the frame into a small canvas, CSS blurs it back up
+    gctx.clearRect(0, 0, glow.width, glow.height);
+    gctx.drawImage(heart, 0, 0, glow.width, glow.height);
+
+    // snow fades in after the ignition and nudges with each heartbeat
+    // gentle parallax from the pointer / touch (shared by the snow and the 3D layer)
+    const ptA = state.pointer.active;
+    par.x += ((ptA ? (state.pointer.x / w - 0.5) * 2 : Math.sin(state.time * 0.2) * 0.25) - par.x) * Math.min(1, sdt * 3);
+    par.y += ((ptA ? (state.pointer.y / h - 0.5) * 2 : 0) - par.y) * Math.min(1, sdt * 3);
+
+    if (constellation.ready) {
+      cin.reveal = reveal; cin.fade = smooth(state.introT / (IGNITE + 1.2)); cin.beat = beat; cin.sinceLub = secondsSinceLub();
+      cin.surge = state.surge; cin.px = (state.pointer.x / w - 0.5) * 2; cin.py = (state.pointer.y / h - 0.5) * 2; cin.active = ptA;
+      constellation.update(reduceMotion ? sdt * 0.3 : sdt, state.time, cin);
+    }
+
+    if (snow) {
+      const snowIn = smooth((state.introT - IGNITE + 0.2) / 2.6);
+      snowFx.pulse = beat; snowFx.px = par.x * 6; snowFx.py = par.y * 4;
+      snow.render(state.time, wind.pos, snowIn * (1 + beat * 0.25), SNOW_TINT, snowFx);
+    }
+
+    requestAnimationFrame(render);
+  }
+
+  /* ================================================================== *
+   *  Controls                                                            *
+   * ================================================================== */
+  function updateTelemetry() {
+    $('telemetry').textContent = `${state.threadCount} threads, ${state.bpm} BPM`;
+    $('bpmVal').textContent = `${state.bpm} BPM`;
+    $('thrVal').textContent = state.threadCount;
+    $('snowVal').textContent = Math.round(state.snowAmt * 100) + '%';
+    document.documentElement.style.setProperty('--pulse', (60 / state.bpm).toFixed(2) + 's');
+  }
+
+  function surge() {
+    if (state.introT < IGNITE - 0.2) { state.introT = IGNITE; return; }   // tap during the intro skips ahead
+    state.surge = 1; addRing(0.9); surgeBurst(); constellation.surge();
+    wind.vel += (Math.random() < 0.5 ? -1 : 1) * 14;
+    state.pulses.slice(0, 18).forEach((p) => (p.brightness = 1));
+  }
+
+  function replay() {
+    state.introT = 0; state.ignited = false; state.flash = 0; state.rings = []; state.beatPhase = 0.03;
+    resetNameCycle(); resetSurprise(); resetHeartbeat(); clearFx();
+    seq.t = 0; seq.modeT = 0; seq.modeIdx = 0; seq.switches = 0; seq.startDone = false; applyMode();
+    if (!state.playing) $('play').click();
+  }
+
+  $('surge').addEventListener('click', surge);
+  $('replay').addEventListener('click', replay);
+
+  $('play').addEventListener('click', () => {
+    state.playing = !state.playing;
+    document.body.classList.toggle('paused', !state.playing);
+    $('playLabel').textContent = state.playing ? 'Pause' : 'Play';
+    $('playIcon').innerHTML = state.playing
+      ? '<rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/>'
+      : '<polygon points="6 4 20 12 6 20 6 4"/>';
+  });
+
+  $('bpm').addEventListener('input', (e) => { state.bpm = +e.target.value; updateTelemetry(); });
+  $('thr').addEventListener('input', (e) => { state.threadCount = +e.target.value; buildNetwork(); });
+  $('snowAmt').addEventListener('input', (e) => { state.snowAmt = +e.target.value / 100; updateTelemetry(); if (snow) snow.build(); });
+
+  document.querySelectorAll('.pal button[data-theme]').forEach((b) => b.addEventListener('click', () => {
+    document.querySelectorAll('.pal button').forEach((x) => x.setAttribute('aria-pressed', 'false'));
+    b.setAttribute('aria-pressed', 'true');
+    state.autoColor = false;
+    state.themeKey = b.dataset.theme;
+    document.documentElement.style.setProperty('--accent', THEMES[state.themeKey].hex);
+    buildFxSprite(); constellation.setTheme(THEMES[state.themeKey]);
+  }));
+
+  $('hideUi').addEventListener('click', () => {
+    const hidden = document.body.classList.toggle('hide-ui');
+    $('hideLabel').textContent = hidden ? 'Show' : 'Hide';
+  });
+
+  // Lattice and Spiral take turns, 5 s each, and blend into each other. The first pass (10 s) is the "starting
+  // part": colours move fast. After it they settle into the heartbeat's rhythm. The name does not wait for it.
+  const MODES = [['constellation', 'Lattice'], ['helix', 'Spiral']];
+  const MODE_S = 5, START_PART_S = MODE_S * 2;
+  const SEQ_SWITCHES = 3;   // Lattice > Spiral > Lattice > Spiral, then it stays on Spiral
+  const seq = { t: 0, modeT: 0, modeIdx: 0, startDone: false, switches: 0 };
+  let constellationFailed = false, lastTap = 0;
+  function applyMode() { constellation.setMode(MODES[seq.modeIdx][0]); $('modeLabel').textContent = MODES[seq.modeIdx][1]; }
+  function tickSequence(dt) {
+    if (!state.ignited || dt <= 0) return;
+    seq.t += dt; seq.modeT += dt;
+    if (seq.modeT >= MODE_S && seq.switches < SEQ_SWITCHES) { seq.modeT = 0; seq.switches++; seq.modeIdx = (seq.modeIdx + 1) % MODES.length; applyMode(); }
+    if (!seq.startDone && (seq.t >= START_PART_S || (constellationFailed && seq.t > 3))) seq.startDone = true;
+  }
+  $('mode').addEventListener('click', () => { seq.modeIdx = (seq.modeIdx + 1) % MODES.length; seq.modeT = 0; applyMode(); });
+
+  const colour = { pos: 0, target: 0, css: 0, sprite: 0 };
+  function colourStep() { colour.target = Math.round(colour.target) + 1; }
+  function setThemeVars(t) {
+    const r = document.documentElement.style;
+    r.setProperty('--accent', t.hex);
+    r.setProperty('--c1', `rgb(${t.node[0]},${t.node[1]},${t.node[2]})`);
+    r.setProperty('--c2', `rgb(${t.spark[0]},${t.spark[1]},${t.spark[2]})`);
+    r.setProperty('--c3', `rgb(${t.base[0]},${t.base[1]},${t.base[2]})`);
+  }
+  function updateColour(dt, beat) {
+    if (state.autoColor && dt > 0) {
+      if (!seq.startDone) { colour.pos += dt * 0.7; colour.target = colour.pos; }
+      else { colour.target += dt * 0.05; colour.pos += (colour.target - colour.pos) * Math.min(1, dt * 2.4); }
+    }
+    if (state.autoColor) {
+      paletteInto(THEMES.auto, hueAt(colour.pos), seq.startDone ? beat : 0);
+      if (constellation.ready) constellation.setTheme(THEMES.auto);
+    }
+    colour.css -= dt; colour.sprite -= dt;
+    if (colour.css <= 0) { colour.css = 0.08; setThemeVars(THEMES[state.themeKey]); }
+    if (state.autoColor && colour.sprite <= 0) { colour.sprite = 0.35; buildFxSprite(); }
+  }
+  $('autoCol').addEventListener('click', () => {
+    state.autoColor = !state.autoColor;
+    $('autoCol').setAttribute('aria-pressed', String(state.autoColor));
+    if (state.autoColor) {
+      state.themeKey = 'auto';
+      document.querySelectorAll('.pal button[data-theme]').forEach((x) => x.setAttribute('aria-pressed', 'false'));
+    }
+  });
+
+  // pointer: bends the threads and steers the snow (touch drags work too)
+  // ---- Space: opens the next page on top (so the music keeps playing), pauses music1, plays music2 ----
+  const music1 = $('music1'), music2 = $('music2'), spaceLayer = $('spaceLayer'), spaceFrame = $('spaceFrame');
+  let spaceOpen = false, music1WasPlaying = false;
+  window.heartMusic = { music1, music2 };   // the home page will hook its music1 play button up to this
+  function fadeTo(a, to, ms, done) {
+    const from = a.volume, t0 = performance.now();
+    (function step(now) {
+      const k = Math.max(0, Math.min(1, (now - t0) / ms));
+      a.volume = from + (to - from) * k;
+      if (k < 1) requestAnimationFrame(step); else if (done) done();
+    })(t0);
+  }
+  function openSpace() {
+    if (spaceOpen) return; spaceOpen = true;
+    music1WasPlaying = !music1.paused;
+    if (music1WasPlaying) fadeTo(music1, 0, 700, () => { music1.pause(); music1.volume = 1; });
+    music2.volume = 0; music2.currentTime = 0;
+    const pr = music2.play(); if (pr && pr.catch) pr.catch(() => {});
+    fadeTo(music2, 1, 1200);
+    spaceFrame.src = 'yeh1.html';
+    spaceLayer.classList.add('open'); spaceLayer.setAttribute('aria-hidden', 'false');
+    setTimeout(() => { if (spaceOpen) spaceFrozen = true; }, 900);
+  }
+  function closeSpace() {
+    if (!spaceOpen) return;
+    spaceFrozen = false;
+    spaceLayer.classList.remove('open'); spaceLayer.setAttribute('aria-hidden', 'true');
+    fadeTo(music2, 0, 700, () => music2.pause());
+    if (music1WasPlaying) { music1.volume = 0; const pr = music1.play(); if (pr && pr.catch) pr.catch(() => {}); fadeTo(music1, 1, 900); }
+    setTimeout(() => { spaceFrame.src = 'about:blank'; spaceOpen = false; }, 850);
+  }
+  $('spaceBtn').addEventListener('click', openSpace);
+  window.addEventListener('message', (e) => { if (e.source === spaceFrame.contentWindow && e.data && e.data.type === 'snow') closeSpace(); });
+
+  const onUi = (e) => e.target.closest && e.target.closest('.hud');
+  window.addEventListener('pointermove', (e) => {
+    if (onUi(e)) return;
+    if (e.pointerType === 'touch' && e.buttons === 0) return;
+    state.pointer.tx = e.clientX; state.pointer.ty = e.clientY;
+    if (!state.pointer.active) { state.pointer.x = e.clientX; state.pointer.y = e.clientY; }
+    state.pointer.active = true;
+  });
+  window.addEventListener('pointerdown', (e) => {
+    if (onUi(e)) return;
+    state.pointer.tx = e.clientX; state.pointer.ty = e.clientY;
+    if (!state.pointer.active) { state.pointer.x = e.clientX; state.pointer.y = e.clientY; }
+    state.pointer.active = true;
+    if (state.introT < IGNITE - 0.2) { state.introT = IGNITE; return; }   // tap during the intro skips ahead
+    const nowT = performance.now();
+    if (nowT - lastTap < 340) { surge(); lastTap = 0; }                   // double tap = Starlight Surge
+    else { touchRipple(e.clientX, e.clientY); lastTap = nowT; }           // single tap = soft pink ripple
+  });
+  const release = (e) => { if (e.pointerType === 'touch') state.pointer.active = false; };
+  window.addEventListener('pointerup', release);
+  window.addEventListener('pointercancel', release);
+  document.addEventListener('pointerleave', () => { state.pointer.active = false; });
+
+  window.addEventListener('resize', layout);
+
+  buildNameLetters(); buildFxSprite();
+  whisperEl.textContent = SURPRISE_MESSAGE;
+  resetNameCycle();
+  layout();
+  buildNetwork();
+  setThemeVars(THEMES.auto);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(layout);   // re-measure once Instrument Serif is in
+  loadConstellation();
+  window.addEventListener('pagehide', () => constellation.dispose());
+  if (/[?&]debug/.test(location.search)) window.__heartSnow = { state, nameCycle, heartbeat, constellation, THEMES, CYCLE, fx };
+  requestAnimationFrame((t) => { last = t; requestAnimationFrame(render); });
+})();
+</script>
+</body>
+</html>
