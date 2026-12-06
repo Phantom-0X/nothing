@@ -1799,7 +1799,18 @@
 
   // pointer: bends the threads and steers the snow (touch drags work too)
   // ---- Space: opens the next page on top (so the music keeps playing), pauses music1, plays music2 ----
-  const music1 = $('music1'), music2 = $('music2'), spaceLayer = $('spaceLayer'), spaceFrame = $('spaceFrame');
+  const localMusic1 = $('music1');
+let music1 = localMusic1;
+
+try {
+  if (window.parent !== window) {
+    music1 = window.parent.document.getElementById('music1') || localMusic1;
+  }
+} catch (e) {
+  music1 = localMusic1;
+}
+
+const music2 = $('music2'), spaceLayer = $('spaceLayer'), spaceFrame = $('spaceFrame');
   let spaceOpen = false, music1WasPlaying = false;
   window.heartMusic = { music1, music2 };   // the home page will hook its music1 play button up to this
   function fadeTo(a, to, ms, done) {
