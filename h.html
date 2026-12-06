@@ -838,7 +838,7 @@
 
   function layout() {
     state.w = innerWidth; state.h = innerHeight;
-    state.dpr = Math.min(window.devicePixelRatio || 1, 2);
+    state.dpr = Math.min(window.devicePixelRatio || 1, small ? 1.5 : 2);
     state.minDim = Math.min(state.w, state.h);
     state.cx = state.w * 0.5;
     const baseScale = state.minDim * 0.0235 * (state.w < 520 ? 1.06 : 1);
@@ -1812,7 +1812,6 @@ try {
 
 const music2 = $('music2'), spaceLayer = $('spaceLayer'), spaceFrame = $('spaceFrame');
   let spaceOpen = false, music1WasPlaying = false;
-  
   window.heartMusic = { music1, music2 };   // the home page will hook its music1 play button up to this
   function fadeTo(a, to, ms, done) {
     const from = a.volume, t0 = performance.now();
@@ -1841,7 +1840,11 @@ const music2 = $('music2'), spaceLayer = $('spaceLayer'), spaceFrame = $('spaceF
     if (music1WasPlaying) { music1.volume = 0; const pr = music1.play(); if (pr && pr.catch) pr.catch(() => {}); fadeTo(music1, 1, 900); }
     setTimeout(() => { spaceFrame.src = 'about:blank'; spaceOpen = false; }, 850);
   }
-  $('spaceBtn').addEventListener('click', openSpace);
+  // Inside the home page's frame, Space and Home are handled by the home page, so this page is replaced
+  // (not kept running underneath). Opened on its own, they work as before.
+  const embedded = window.parent !== window;
+  $('spaceBtn').addEventListener('click', () => { if (embedded) window.parent.postMessage({ type: 'space' }, '*'); else openSpace(); });
+  $('homeBtn').addEventListener('click', (e) => { if (embedded) { e.preventDefault(); window.parent.postMessage({ type: 'home' }, '*'); } });
   window.addEventListener('message', (e) => { if (e.source === spaceFrame.contentWindow && e.data && e.data.type === 'snow') closeSpace(); });
 
   const onUi = (e) => e.target.closest && e.target.closest('.hud');
