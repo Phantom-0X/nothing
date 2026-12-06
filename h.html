@@ -1812,6 +1812,15 @@ try {
 
 const music2 = $('music2'), spaceLayer = $('spaceLayer'), spaceFrame = $('spaceFrame');
   let spaceOpen = false, music1WasPlaying = false;
+  let spaceFrozen = false;
+
+function pauseHeartAnimations() {
+  document.body.classList.add('paused');
+}
+
+function resumeHeartAnimations() {
+  document.body.classList.remove('paused');
+}
   window.heartMusic = { music1, music2 };   // the home page will hook its music1 play button up to this
   function fadeTo(a, to, ms, done) {
     const from = a.volume, t0 = performance.now();
@@ -1823,6 +1832,7 @@ const music2 = $('music2'), spaceLayer = $('spaceLayer'), spaceFrame = $('spaceF
   }
   function openSpace() {
     if (spaceOpen) return; spaceOpen = true;
+    pauseHeartAnimations();
     music1WasPlaying = !music1.paused;
     if (music1WasPlaying) fadeTo(music1, 0, 700, () => { music1.pause(); music1.volume = 1; });
     music2.volume = 0; music2.currentTime = 0;
@@ -1835,6 +1845,7 @@ const music2 = $('music2'), spaceLayer = $('spaceLayer'), spaceFrame = $('spaceF
   function closeSpace() {
     if (!spaceOpen) return;
     spaceFrozen = false;
+    resumeHeartAnimations();
     spaceLayer.classList.remove('open'); spaceLayer.setAttribute('aria-hidden', 'true');
     fadeTo(music2, 0, 700, () => music2.pause());
     if (music1WasPlaying) { music1.volume = 0; const pr = music1.play(); if (pr && pr.catch) pr.catch(() => {}); fadeTo(music1, 1, 900); }
