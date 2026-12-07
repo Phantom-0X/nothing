@@ -111,7 +111,7 @@
       pres: FH + 'uniform sampler2D prs, dv; void main(){ float L=texture(prs,uvL).x, R=texture(prs,uvR).x, T=texture(prs,uvT).x, B=texture(prs,uvB).x; o=vec4((L+R+B+T-texture(dv,uv).x)*.25,0.,0.,1.); }',
       grad: FH + 'uniform sampler2D prs, vel; void main(){ float L=texture(prs,uvL).x, R=texture(prs,uvR).x, T=texture(prs,uvT).x, B=texture(prs,uvB).x; o=vec4(texture(vel,uv).xy-vec2(R-L,T-B),0.,1.); }',
       clear: FH + 'uniform sampler2D src; uniform float v; void main(){ o=v*texture(src,uv); }',
-      show: FH + 'uniform sampler2D dye; uniform float t; float lm(vec3 c){ return dot(c,vec3(.3,.59,.11)); } void main(){ vec3 c=texture(dye,uv).rgb; float l=lm(texture(dye,uvL).rgb), r=lm(texture(dye,uvR).rgb), u=lm(texture(dye,uvT).rgb), d=lm(texture(dye,uvB).rgb); vec3 n=normalize(vec3((l-r)*6.,(d-u)*6.,1.)); float dif=clamp(1.+.8*(dot(n,normalize(vec3(-.35,.55,.75)))-.75),.65,1.5); c=1.-exp(-c*dif*1.6); vec2 q=uv-.5; vec3 bg=mix(vec3(.012,.008,.026),vec3(.04,.02,.07),clamp(1.-length(q)*1.4,0.,1.)); o=vec4(bg+c*(1.-dot(q,q)*.9)+(fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233))+t)*43758.5453)-.5)/160.,1.); }'
+      show: FH + 'uniform sampler2D dye; uniform float t; float lm(vec3 c){ return dot(c,vec3(.3,.59,.11)); } void main(){ vec3 c=texture(dye,uv).rgb; float l=lm(texture(dye,uvL).rgb), r=lm(texture(dye,uvR).rgb), u=lm(texture(dye,uvT).rgb), d=lm(texture(dye,uvB).rgb); vec3 n=normalize(vec3((l-r)*6.,(d-u)*6.,1.)); float dif=clamp(1.+.8*(dot(n,normalize(vec3(-.35,.55,.75)))-.75),.65,1.5); c=1.-exp(-c*dif*2.35); vec2 q=uv-.5; vec3 bg=mix(vec3(.012,.008,.026),vec3(.04,.02,.07),clamp(1.-length(q)*1.4,0.,1.)); o=vec4(bg+c*(1.-dot(q,q)*.9)+(fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233))+t)*43758.5453)-.5)/160.,1.); }'
     };
     const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
     const vs = sh(gl.VERTEX_SHADER, VS), P = {};
@@ -179,57 +179,89 @@
         state.last = { x, y }; state.lastMove = t;
       },
       up() { state.last = null; },
+      resetPerformance() { state.multiLast = []; state.prevBass = 0; state.prevEnergy = 0; state.lastBurst = -10; state.lastPhrase = -1; },
       burst(t) { for (let i = 0; i < 6; i++) { const a = i / 6 * 6.28 + rnd(-0.3, 0.3); splat(0.5 + Math.cos(a) * 0.05, 0.38 + Math.sin(a) * 0.05, Math.cos(a) * 1300, Math.sin(a) * 1300, color(t + i), 1.5, 6); } },
       performanceFrame(t, dt, energy, bass, mids) {
-        // Recreate the original two-pointer interaction: the two virtual touch
-        // points are fed through the SAME move() path used by real fingers.
-        // Because move() shares its previous point, alternating the two
-        // touches produces the characteristic crossing/meeting ink currents.
-        const beat = Math.max(0, Math.min(1, bass));
-        const midsLevel = Math.max(0, Math.min(1, mids));
-        const loudness = Math.max(0, Math.min(1, energy));
+        const clamp = (v, a=0, b=1) => Math.max(a, Math.min(b, v));
+        const E = clamp(energy), B = clamp(bass), M = clamp(mids);
+        const beatPulse = clamp((B - (state.prevBass || 0)) * 3.4 + (E - (state.prevEnergy || 0)) * 1.7);
+        state.prevBass = B;
+        state.prevEnergy = E;
 
-        // Three gesture phrases across the 15-second track:
-        // opening pinch/expansion, orbiting rotation, then a faster mixed flow.
-        const phrase = t < 4.6 ? 0 : (t < 10.1 ? 1 : 2);
-        const phraseBlend = phrase === 0
-          ? Math.sin((t / 4.6) * Math.PI)
-          : phrase === 1
-            ? 0.72 + 0.28 * Math.sin((t - 4.6) * 1.05)
-            : 0.82 + 0.18 * Math.sin((t - 10.1) * 1.8);
+        // Gesture choreography: 2 fingers open/close, rotate, then expand
+        // into 3–4 fingers for layered multi-touch fluid manipulation.
+        const section = t < 3.8 ? 0 : t < 8.2 ? 1 : t < 12.0 ? 2 : 3;
+        const baseSpin = [0.48, 1.05, 1.38, 1.72][section];
+        const spin = baseSpin + B * 1.55 + M * 0.42;
+        const angle = t * spin + Math.sin(t * 0.63) * 0.48;
+        const pinchWave = Math.sin(t * (section === 0 ? 1.35 : 1.9) + 0.4);
+        const spread = clamp(0.105 + (pinchWave + 1) * 0.075 + B * 0.055 + beatPulse * 0.035, 0.075, 0.31);
+        const count = section < 2 ? 2 : (beatPulse > 0.28 || section === 3 ? 4 : 3);
+        const cx = 0.5 + 0.105 * Math.sin(t * 0.39) + 0.025 * Math.sin(t * 1.17);
+        const cy = 0.5 + 0.12 * Math.cos(t * 0.31) + 0.022 * Math.sin(t * 0.91);
+        const zoom = 0.82 + 0.42 * (0.5 + 0.5 * Math.sin(t * 1.12 + 0.8))
+          + beatPulse * 0.58 + E * 0.16;
 
-        // Audio energy changes the gesture speed, spread and rotation.
-        const rotationSpeed = (phrase === 0 ? 0.52 : phrase === 1 ? 1.05 : 1.42)
-          + beat * 1.05 + midsLevel * 0.42;
-        const angle = t * rotationSpeed + 0.35 * Math.sin(t * 0.7);
-        const pinch = 0.105
-          + 0.105 * (0.5 + 0.5 * Math.sin(t * (phrase === 0 ? 1.15 : 1.75) + 0.5))
-          + beat * 0.035 + loudness * 0.025;
-        const radius = pinch * (phrase === 0 ? 0.78 : phrase === 1 ? 1.0 : 1.12);
+        // Each virtual finger has its own previous position. This avoids
+        // artificial straight lines between fingers and reproduces real
+        // simultaneous multi-touch gestures through the fluid solver.
+        if (!state.multiLast) state.multiLast = [];
+        for (let i = 0; i < count; i++) {
+          const a = angle + i * Math.PI * 2 / count;
+          const localSpread = spread * zoom * (i % 2 ? 0.91 : 1.08);
+          const ripple = 0.018 + M * 0.035;
+          const x = clamp(cx + Math.cos(a) * localSpread
+            + Math.sin(t * (1.65 + i * 0.13) + i) * ripple, 0.025, 0.975);
+          const y = clamp(cy + Math.sin(a) * localSpread * 1.48
+            + Math.cos(t * (1.38 + i * 0.11) + i * 0.7) * ripple, 0.025, 0.975);
+          const prev = state.multiLast[i];
+          if (prev) {
+            let dx = x - prev.x, dy = y - prev.y;
+            const ar = canvas.width / canvas.height;
+            if (ar < 1) dx *= ar; else dy /= ar;
+            const velocity = 1 + B * 1.4 + beatPulse * 2.2;
+            const col = color(t * 1.7 + i * 2.4 + section * 5);
+            splat(x, y, dx * 5200 * velocity, dy * 5200 * velocity,
+              col, 0.72 + M * 0.42, 1.15 + E * 1.25);
+          }
+          state.multiLast[i] = { x, y };
+        }
+        state.multiLast.length = count;
 
-        // A gentle drifting centre keeps the movement from looking like a
-        // fixed spinner. Bass adds a small impulse to the gesture.
-        const cx = 0.5 + 0.075 * Math.sin(t * 0.43) + 0.018 * Math.sin(t * 1.3);
-        const cy = 0.5 + 0.085 * Math.cos(t * 0.37) + 0.018 * Math.sin(t * 0.9);
-        const wobble = 0.025 + midsLevel * 0.025;
-        const p1 = {
-          x: cx + Math.cos(angle) * radius + Math.sin(t * 2.0) * wobble,
-          y: cy + Math.sin(angle) * radius * 1.42 + Math.cos(t * 1.55) * wobble
-        };
-        const p2 = {
-          x: cx - Math.cos(angle) * radius - Math.sin(t * 1.72 + 0.8) * wobble,
-          y: cy - Math.sin(angle) * radius * 1.42 - Math.cos(t * 1.38 + 0.6) * wobble
-        };
+        // Strong beat transients create luminous, multicolour fluid bursts.
+        // Burst impulses enter the same velocity/dye buffers as touch gestures.
+        if (beatPulse > 0.22 && t - (state.lastBurst || -10) > 0.19) {
+          state.lastBurst = t;
+          const burstCount = beatPulse > 0.58 ? 12 : 7;
+          const bx = clamp(cx + Math.sin(t * 2.1) * 0.18, 0.12, 0.88);
+          const by = clamp(cy + Math.cos(t * 1.7) * 0.2, 0.12, 0.88);
+          for (let i = 0; i < burstCount; i++) {
+            const a = i / burstCount * Math.PI * 2 + angle * 0.35;
+            const force = (950 + beatPulse * 2450 + E * 650) * (0.78 + Math.random() * 0.42);
+            splat(
+              clamp(bx + Math.cos(a) * (0.018 + beatPulse * 0.025), 0.02, 0.98),
+              clamp(by + Math.sin(a) * (0.018 + beatPulse * 0.025), 0.02, 0.98),
+              Math.cos(a) * force, Math.sin(a) * force,
+              color(t * 2.8 + i * 17), 1.0 + beatPulse * 0.9, 3.8 + beatPulse * 3.6
+            );
+          }
+        }
 
-        // On stronger beats, briefly widen the pinch and increase the
-        // movement velocity, just as a quicker finger gesture would.
-        const beatKick = 1 + beat * 0.85 + loudness * 0.28;
-        const oldLast = state.last;
-        const originalMove = this.move;
-        originalMove.call(this, p1.x, p1.y, t);
-        originalMove.call(this, p2.x, p2.y, t);
-        // Restore the shared last point naturally at the second finger.
-        state.lastMove = t;
+        // Occasional phrase-ending bloom gives the performance a deliberate
+        // musical accent rather than a constant stream of random splashes.
+        const phraseMark = section;
+        if (state.lastPhrase !== phraseMark) {
+          state.lastPhrase = phraseMark;
+          if (t > 0.15) {
+            for (let i = 0; i < 10; i++) {
+              const a = i / 10 * Math.PI * 2;
+              splat(clamp(cx + Math.cos(a) * 0.035, 0.02, 0.98),
+                clamp(cy + Math.sin(a) * 0.045, 0.02, 0.98),
+                Math.cos(a) * 1150, Math.sin(a) * 1150,
+                color(t + i * 3), 1.25, 4.2);
+            }
+          }
+        }
 
         step(Math.min(dt, 0.0166));
         pass('show', { dye: dye.r }, { t: t % 7, px: dye.r.px }, null);
@@ -260,7 +292,7 @@
   window.__stopHome = () => { running = false; if (ink) { ink.stop(); ink = null; } };
   window.__inkBurst = () => { if (ink) ink.burst(t); };
   window.__drawInkPerformance = (pt, dt, energy, bass, mids) => { if (ink) ink.performanceFrame(pt, dt, energy, bass, mids); };
-  window.__resetInkGesture = () => { if (ink) ink.up(); };
+  window.__resetInkGesture = () => { if (ink) { ink.up(); if (ink.resetPerformance) ink.resetPerformance(); } };
 
   // pointer: moves the ink
   const norm = (e) => [e.clientX / innerWidth, 1 - e.clientY / innerHeight];
