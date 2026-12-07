@@ -279,9 +279,20 @@
     running = true;
   }
   window.__startHome = () => { cancelAnimationFrame(raf); boot(); last = performance.now(); raf = requestAnimationFrame(loop); };
-  window.__stopHome = () => { running = false; if (ink) { ink.stop(); ink = null; } };
+  window.__pauseHomeLoop = () => { cancelAnimationFrame(raf); raf = 0; };
+  window.__resumeHomeLoop = () => {
+    if (!running || raf) return;
+    last = performance.now();
+    raf = requestAnimationFrame(loop);
+  };
+  window.__stopHome = () => { running = false; cancelAnimationFrame(raf); raf = 0; if (ink) { ink.stop(); ink = null; } };
   window.__inkBurst = () => { if (ink) ink.burst(t); };
-  window.__drawInkPerformance = (pt, dt, energy, bass, mids) => { if (ink) ink.performanceFrame(pt, dt, energy, bass, mids); };
+  window.__drawInkPerformance = (pt, dt, energy, bass, mids) => {
+    if (!ink) return false;
+    try { ink.performanceFrame(pt, dt, energy, bass, mids); return true; }
+    catch (e) { console.error('Ink performance frame failed:', e); return false; }
+  };
+  window.__inkReady = () => !!ink;
   window.__resetInkGesture = () => { if (ink) { ink.up(); if (ink.resetPerformance) ink.resetPerformance(); } };
 
   // pointer: moves the ink
@@ -354,8 +365,16 @@
   }
 
   async function runInkPerformance() {
+    // Rebuild the canvas/context before each performance if the home scene
+    // failed to initialize or its WebGL context was lost.
+    if (!window.__inkReady || !window.__inkReady()) {
+      if (window.__startHome) window.__startHome();
+      await wait(120);
+    }
+    if (window.__pauseHomeLoop) window.__pauseHomeLoop();
     document.body.classList.add('performance');
     window.__performanceActive = true;
+    if (window.__resetInkGesture) window.__resetInkGesture();
     try {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (AC) {
@@ -367,7 +386,8 @@
     habibi.currentTime = 0; habibi.volume = 1;
     const startedAt = performance.now();
     const playPromise = habibi.play(); if (playPromise && playPromise.catch) playPromise.catch(() => {});
-    await new Promise(resolve => {
+    try {
+      await new Promise(resolve => {
       const draw = now => {
         const elapsed = (now - startedAt) / 1000;
         let energy = 0.25, bass = 0.2, mids = 0.25;
@@ -376,14 +396,23 @@
           const avg = (a,b) => { let v=0; for(let i=a;i<b;i++) v+=freq[i]||0; return v/Math.max(1,b-a)/255; };
           bass = avg(1,7); mids = avg(7,38); energy = avg(1,90);
         }
-        if (window.__drawInkPerformance) window.__drawInkPerformance(elapsed, Math.min(0.033, 1/60), energy, bass, mids);
-        if (elapsed < 15) perfRAF = requestAnimationFrame(draw); else resolve();
+        const rendered = window.__drawInkPerformance
+          ? window.__drawInkPerformance(elapsed, Math.min(0.033, 1/60), energy, bass, mids)
+          : false;
+        // If WebGL is unavailable/lost, don't leave a black screen with audio
+        // running for the full 15 seconds; fail through to the next page.
+        if (!rendered || elapsed >= 15) resolve();
+        else perfRAF = requestAnimationFrame(draw);
       };
       perfRAF = requestAnimationFrame(draw);
-    });
-    cancelAnimationFrame(perfRAF); habibi.pause(); habibi.currentTime = 0;
-    window.__performanceActive = false;
-    document.body.classList.remove('performance');
+      });
+    } finally {
+      cancelAnimationFrame(perfRAF);
+      habibi.pause(); habibi.currentTime = 0;
+      window.__performanceActive = false;
+      document.body.classList.remove('performance');
+      if (window.__resumeHomeLoop) window.__resumeHomeLoop();
+    }
   }
 
   enter.addEventListener('click', async () => {
