@@ -459,7 +459,7 @@
       } catch (e) { analyser = null; }
       habibi.currentTime = 0; habibi.volume = 1;
       const playPromise = habibi.play(); if (playPromise && playPromise.catch) playPromise.catch(() => {});   // inside the tap gesture
-      if (resumeP) await Promise.race([resumeP.catch(() => {}), wait(400)]);                                  // never wait forever
+      //if (resumeP) await Promise.race([resumeP.catch(() => {}), wait(400)]);                                  // never wait forever
       const startedAt = performance.now();
       await new Promise((resolve) => {
         const draw = (now) => {
