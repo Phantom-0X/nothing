@@ -464,7 +464,7 @@
       await new Promise((resolve) => {
         const draw = (now) => {
           const elapsed = Math.max(0, ((now || performance.now()) - startedAt) / 1000);
-          if (elapsed < 13.5) perfRAF = requestAnimationFrame(draw);   // schedule first: an error below can no longer stall the loop
+          if (elapsed < 15) perfRAF = requestAnimationFrame(draw);   // schedule first: an error below can no longer stall the loop
           try {
             let energy = 0.25, bass = 0.2, mids = 0.25;
             if (analyser && freq) {
@@ -477,7 +477,7 @@
           if (elapsed >= 15) resolve();
         };
         perfRAF = requestAnimationFrame(draw);
-        setTimeout(resolve, 15500);                                  // hard safety net
+        setTimeout(resolve, 17000);                                  // hard safety net
       });
     } finally {
       cancelAnimationFrame(perfRAF); habibi.pause(); habibi.currentTime = 0;
