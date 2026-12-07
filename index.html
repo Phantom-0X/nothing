@@ -60,7 +60,7 @@
   #curtain { position: absolute; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity .7s ease; }
   #curtain.on { opacity: 1; pointer-events: auto; }
   body.away #ink, body.away .cta, body.away #sound { display: none; }
-  body.performing .cta, body.performing #sound { display: none !important; }
+  body.performance .cta, body.performance #sound { display:none !important; }
   @media (prefers-reduced-motion: reduce) { .cta { animation-duration: .01s; animation-delay: 0s; } .cta, .cta::before, .cta .ring, .cta .inner, .cta .inner::after, .cta svg.sp { animation: none; opacity: 1; } }
 </style>
 </head>
@@ -82,9 +82,9 @@
 </button>
 
 <div id="stage" aria-hidden="true"><iframe id="stageFrame" title="Page" allow="autoplay"></iframe><div id="curtain"></div></div>
+<audio id="habibi" src="habibi.m4a" preload="auto"></audio>
 <audio id="music1" src="music1.m4a" loop preload="auto"></audio>
 <audio id="music2" src="music2.m4a" loop preload="auto"></audio>
-<audio id="performanceMusic" src="habibi.m4a" preload="auto"></audio>
 
 <script>
 /* Ink sky: a stable-fluids simulation (WebGL2) written for this page, in the spirit of the ink demo. */
@@ -171,7 +171,7 @@
     }
     function seed() { for (let i = 0; i < 6; i++) { const a = rnd(0, 6.28); splat(rnd(0.2, 0.8), rnd(0.25, 0.75), Math.cos(a) * 1100, Math.sin(a) * 1100, color(i), 1.4, 6); } }
     init(); seed();
-    const state = { last: null, lastMove: 0, nextAuto: 0 };
+    const state = { last: null, lastMove: 0, nextAuto: 0, performance: false, trails: [null, null] };
     return {
       resize, splat, color,
       move(x, y, t) {
@@ -180,37 +180,30 @@
       },
       up() { state.last = null; },
       burst(t) { for (let i = 0; i < 6; i++) { const a = i / 6 * 6.28 + rnd(-0.3, 0.3); splat(0.5 + Math.cos(a) * 0.05, 0.38 + Math.sin(a) * 0.05, Math.cos(a) * 1300, Math.sin(a) * 1300, color(t + i), 1.5, 6); } },
-      frame(t, dt, drive) {
-        if (drive && drive.active) {
-          // A continuous moving current carries momentum; bass accents add strong directional pushes.
-          const bass = drive.bass, mid = drive.mid, high = drive.high;
-          state.flowAngle = (state.flowAngle || 0) + dt * (0.55 + mid * 1.8) * (drive.direction || 1);
-          state.flowX = 0.5 + Math.sin(t * 0.72 + state.flowAngle) * 0.27;
-          state.flowY = 0.5 + Math.cos(t * 0.51 - state.flowAngle * 0.72) * 0.24;
-          if (t > (state.nextDrive || 0)) {
-            state.nextDrive = t + 0.075;
-            const a = state.flowAngle + Math.sin(t * 1.7) * (0.45 + mid);
-            const force = 260 + bass * 1850 + mid * 500;
-            const x = Math.max(0.08, Math.min(0.92, state.flowX));
-            const y = Math.max(0.08, Math.min(0.92, state.flowY));
-            const accent = bass > 0.48;
-            splat(x, y, Math.cos(a) * force, Math.sin(a) * force, color(t + high * 2), accent ? 2.3 : 1.25, accent ? 5.5 : 2.0);
-            if (accent) {
-              const spread = 0.65 + mid * 1.5;
-              for (let j = 0; j < 3; j++) {
-                const aa = a + (j - 1) * spread;
-                splat(x + Math.cos(aa) * 0.035, y + Math.sin(aa) * 0.035,
-                  Math.cos(aa) * force * 0.58, Math.sin(aa) * force * 0.58,
-                  color(t + j + 1), 1.5, 2.7);
-              }
-            }
+      performanceFrame(t, dt, energy, bass, mids) {
+        state.performance = true;
+        const beat = Math.max(0, Math.min(1, bass));
+        const swell = Math.max(0, Math.min(1, energy));
+        const pulse = 0.5 + 0.5 * Math.sin(t * 2.4);
+        const w = 0.13 + mids * 0.045;
+        for (let i = 0; i < 2; i++) {
+          const dir = i === 0 ? 1 : -1;
+          const phase = t * (1.05 + beat * 0.42) + i * Math.PI;
+          const x = 0.5 + dir * (0.19 + w * Math.sin(phase * 0.72)) + 0.035 * Math.sin(phase * 1.7);
+          const y = 0.5 + 0.30 * Math.sin(phase) + 0.055 * Math.sin(phase * 2.1 + i);
+          const prev = state.trails[i];
+          if (prev) {
+            const dx = (x - prev.x) * 5200 * (1 + beat * 1.15 + swell * 0.45);
+            const dy = (y - prev.y) * 5200 * (1 + beat * 1.15 + swell * 0.45);
+            const col = hsl2rgb((326 + i * 24 + mids * 26 + t * 7) % 360, 0.88, 0.55);
+            splat(x, y, dx, dy, col, 0.48 + swell * 0.16, 0.30 + swell * 0.28);
           }
-        } else if (t - state.lastMove > 2.2 && t > state.nextAuto) {
-          state.nextAuto = t + rnd(0.9, 1.7);
-          const a = rnd(0, 6.28), nb = Math.random() < 0.35;
-          splat(nb ? rnd(0.3, 0.7) : rnd(0.12, 0.88), nb ? rnd(0.06, 0.18) : rnd(0.15, 0.85),
-            Math.cos(a) * 1300, Math.sin(a) * 1300, color(t), 1.3, 5);
+          state.trails[i] = {x, y};
         }
+        step(Math.min(dt, 0.0166)); pass('show', { dye: dye.r }, { t: t % 7, px: dye.r.px }, null);
+      },
+      frame(t, dt) {
+        if (!state.performance && t - state.lastMove > 2.2 && t > state.nextAuto) { state.nextAuto = t + rnd(0.9, 1.7); const a = rnd(0, 6.28); const nb = Math.random() < 0.35; splat(nb ? rnd(0.3, 0.7) : rnd(0.12, 0.88), nb ? rnd(0.06, 0.18) : rnd(0.15, 0.85), Math.cos(a) * 1300, Math.sin(a) * 1300, color(t), 1.3, 5); }
         step(Math.min(dt, 0.0166)); pass('show', { dye: dye.r }, { t: t % 7, px: dye.r.px }, null);
       },
       stop() { try { const e = gl.getExtension('WEBGL_lose_context'); if (e) e.loseContext(); } catch (e) {} }
@@ -223,7 +216,7 @@
     raf = requestAnimationFrame(loop);
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
     if (window.__frozen || !running) return;
-    t += dt; if (ink) ink.frame(t, dt, window.__performanceDrive ? window.__performanceDrive() : null);
+    t += dt; if (ink && !window.__performanceActive) ink.frame(t, dt);
   }
   function boot() {
     const old = $('ink'), fresh = document.createElement('canvas'); fresh.id = 'ink'; fresh.setAttribute('aria-hidden', 'true'); old.replaceWith(fresh);
@@ -234,6 +227,7 @@
   window.__startHome = () => { cancelAnimationFrame(raf); boot(); last = performance.now(); raf = requestAnimationFrame(loop); };
   window.__stopHome = () => { running = false; if (ink) { ink.stop(); ink = null; } };
   window.__inkBurst = () => { if (ink) ink.burst(t); };
+  window.__drawInkPerformance = (pt, dt, energy, bass, mids) => { if (ink) ink.performanceFrame(pt, dt, energy, bass, mids); };
 
   // pointer: moves the ink
   const norm = (e) => [e.clientX / innerWidth, 1 - e.clientY / innerHeight];
@@ -247,17 +241,17 @@
 
 <script>
 /* ===================================================================
-   Page router + 15-second audio-reactive Ink Sky interlude.
+   Page router. Only ONE page is ever alive: the homepage's GPU scene is shut down while a page is open,
+   and a page is unloaded (not just hidden) when the next one starts. The music lives here, so it never stops.
+   Pages talk to this one with postMessage: h.html sends 'space' / 'home', yeh1.html sends 'snow'.
    =================================================================== */
 (() => {
   const $ = (id) => document.getElementById(id);
-  const music1 = $('music1'), music2 = $('music2'), performanceMusic = $('performanceMusic');
-  const stage = $('stage'), frame = $('stageFrame'), curtain = $('curtain');
-  const enter = $('enter'), sound = $('sound');
+  const music1 = $('music1'), music2 = $('music2'), habibi = $('habibi'), stage = $('stage'), frame = $('stageFrame'), curtain = $('curtain');
+  const enter = $('enter'), label = $('enterLabel'), sound = $('sound');
   window.heartMusic = { music1, music2 };
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-  let busy = false, music1WasPlaying = false, audioCtx = null, analyser = null;
-  let sourceNode = null, freqData = null, performanceActive = false, soundMuted = false;
+  let busy = false, music1WasPlaying = false, started = false, perfRAF = 0, perfStart = 0, audioCtx = null, analyser = null, freq = null;
 
   function fadeTo(a, to, ms, done) {
     const from = a.volume, t0 = performance.now();
@@ -267,70 +261,27 @@
       if (k < 1) requestAnimationFrame(step); else if (done) done();
     })(t0);
   }
-  function play(a, vol, ms) {
-    a.volume = 0;
-    const pr = a.play();
-    if (pr && pr.catch) pr.catch(() => {});
-    fadeTo(a, vol, ms);
-  }
-  function setupAnalyser() {
-    const AC = window.AudioContext || window.webkitAudioContext;
-    if (!AC) return;
-    try {
-      if (!audioCtx) {
-        audioCtx = new AC();
-        analyser = audioCtx.createAnalyser();
-        analyser.fftSize = 2048;
-        analyser.smoothingTimeConstant = 0.78;
-        sourceNode = audioCtx.createMediaElementSource(performanceMusic);
-        sourceNode.connect(analyser);
-        analyser.connect(audioCtx.destination);
-        freqData = new Uint8Array(analyser.frequencyBinCount);
-      }
-      if (audioCtx.state === 'suspended') audioCtx.resume();
-    } catch (e) { analyser = null; }
-  }
-  window.__performanceDrive = () => {
-    if (!performanceActive || !analyser || !freqData) return null;
-    analyser.getByteFrequencyData(freqData);
-    const band = (lo, hi) => {
-      let sum = 0, count = 0;
-      for (let i = lo; i < hi && i < freqData.length; i++) { sum += freqData[i]; count++; }
-      return count ? sum / count / 255 : 0;
-    };
-    return {
-      active: true,
-      bass: Math.min(1, band(1, 10) * 1.65),
-      mid: Math.min(1, band(10, 55) * 1.9),
-      high: Math.min(1, band(55, 180) * 2.1),
-      direction: 1
-    };
-  };
+  function play(a, vol, ms) { a.volume = 0; const pr = a.play(); if (pr && pr.catch) pr.catch(() => {}); fadeTo(a, vol, ms); }
   function loadFrame(url) {
     return new Promise((resolve) => {
-      let done = false;
-      const fin = () => { if (done) return; done = true; frame.onload = null; resolve(); };
+      let done = false; const fin = () => { if (done) return; done = true; frame.onload = null; resolve(); };
       frame.onload = fin; setTimeout(fin, 9000);
       frame.style.visibility = 'hidden'; frame.src = url;
     });
   }
   async function showPage(url, fromHome) {
     stage.style.display = 'block'; stage.setAttribute('aria-hidden', 'false');
-    curtain.classList.add('on'); await wait(750);
-    if (fromHome) {
-      window.__frozen = true;
-      if (window.__stopHome) window.__stopHome();
-      document.body.classList.add('away');
-    }
-    await loadFrame(url);
+    curtain.classList.add('on'); await wait(750);                 // fade to black over whatever is showing
+    if (fromHome) { window.__frozen = true; if (window.__stopHome) window.__stopHome(); document.body.classList.add('away'); }
+    await loadFrame(url);                                          // the previous page is unloaded by this navigation
     frame.style.visibility = 'visible'; await wait(150);
     curtain.classList.remove('on');
   }
   async function goHome() {
     curtain.classList.add('on'); await wait(750);
     frame.style.visibility = 'hidden'; frame.src = 'about:blank';
-    document.body.classList.remove('away', 'performing'); window.__frozen = false;
-    window.__startHome(); await wait(300);
+    document.body.classList.remove('away'); window.__frozen = false;
+    window.__startHome(); await wait(300);                         // rebuilt behind the black curtain
     curtain.classList.remove('on'); await wait(800);
     stage.style.display = 'none'; stage.setAttribute('aria-hidden', 'true');
     enter.classList.remove('busy');
@@ -346,53 +297,49 @@
     if (music1WasPlaying) play(music1, 1, 900);
     await showPage('h.html', false);
   }
-  function waitForPerformanceEnd() {
-    return new Promise((resolve) => {
-      let finished = false;
-      const finish = () => {
-        if (finished) return;
-        finished = true;
-        performanceMusic.removeEventListener('ended', finish);
-        resolve();
+
+  async function runInkPerformance() {
+    document.body.classList.add('performance');
+    window.__performanceActive = true;
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) {
+        audioCtx = audioCtx || new AC();
+        if (audioCtx.state === 'suspended') await audioCtx.resume();
+        if (!analyser) { analyser = audioCtx.createAnalyser(); analyser.fftSize = 512; analyser.smoothingTimeConstant = 0.78; freq = new Uint8Array(analyser.frequencyBinCount); audioCtx.createMediaElementSource(habibi).connect(analyser); analyser.connect(audioCtx.destination); }
+      }
+    } catch (e) { analyser = null; }
+    habibi.currentTime = 0; habibi.volume = 1;
+    const startedAt = performance.now();
+    const playPromise = habibi.play(); if (playPromise && playPromise.catch) playPromise.catch(() => {});
+    await new Promise(resolve => {
+      const draw = now => {
+        const elapsed = (now - startedAt) / 1000;
+        let energy = 0.25, bass = 0.2, mids = 0.25;
+        if (analyser && freq) {
+          analyser.getByteFrequencyData(freq);
+          const avg = (a,b) => { let v=0; for(let i=a;i<b;i++) v+=freq[i]||0; return v/Math.max(1,b-a)/255; };
+          bass = avg(1,7); mids = avg(7,38); energy = avg(1,90);
+        }
+        if (window.__drawInkPerformance) window.__drawInkPerformance(elapsed, Math.min(0.033, 1/60), energy, bass, mids);
+        if (elapsed < 15) perfRAF = requestAnimationFrame(draw); else resolve();
       };
-      performanceMusic.addEventListener('ended', finish, { once: true });
-      // Safety fallback for browsers that fail to dispatch ended on a local media file.
-      const duration = Number.isFinite(performanceMusic.duration) ? performanceMusic.duration : 15;
-      setTimeout(finish, Math.max(15, duration + 1) * 1000);
+      perfRAF = requestAnimationFrame(draw);
     });
+    cancelAnimationFrame(perfRAF); habibi.pause(); habibi.currentTime = 0;
+    window.__performanceActive = false;
+    document.body.classList.remove('performance');
   }
 
   enter.addEventListener('click', async () => {
-    if (busy) return;
-    busy = true;
-    enter.classList.add('busy');
-    document.body.classList.add('performing');
-    setupAnalyser();
-    if (audioCtx && audioCtx.state === 'suspended') {
-      try { await audioCtx.resume(); } catch (e) {}
-    }
-    performanceActive = true;
-    performanceMusic.currentTime = 0;
-    performanceMusic.muted = soundMuted;
-    try {
-      await performanceMusic.play();
-      await waitForPerformanceEnd();
-    } catch (e) {
-      // If the performance track cannot play, continue rather than leaving the page stuck.
-    }
-    performanceActive = false;
-    document.body.classList.remove('performing');
-    performanceMusic.pause();
-    performanceMusic.currentTime = 0;
-
-    music1.currentTime = 0;
-    music1.muted = soundMuted;
-    play(music1, 1, 1200);
-    sound.classList.add('show');
+    if (busy) return; busy = true; enter.classList.add('busy');
+    if (!started) { music1.currentTime = 0; started = true; }
+    music1.pause(); music1.volume = 1;
+    await runInkPerformance();
     await showPage('h.html', true);
+    play(music1, 1, 1200);
     busy = false;
   });
-
   addEventListener('message', async (e) => {
     if (e.source !== frame.contentWindow || !e.data || busy) return;
     busy = true;
@@ -402,11 +349,8 @@
       else if (e.data.type === 'home') await goHome();
     } finally { busy = false; }
   });
-  sound.addEventListener('click', () => {
-    soundMuted = !soundMuted;
-    music1.muted = soundMuted; music2.muted = soundMuted; performanceMusic.muted = soundMuted;
-    sound.classList.toggle('muted', soundMuted);
-  });
-})();</script>
+  sound.addEventListener('click', () => { music1.muted = !music1.muted; music2.muted = music1.muted; habibi.muted = music1.muted; sound.classList.toggle('muted', music1.muted); });
+})();
+</script>
 </body>
 </html>
