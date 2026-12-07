@@ -158,6 +158,7 @@
     }
     const color = (t) => { const h = HUES[(Math.floor(t * 0.3) + (Math.random() * 3 | 0)) % HUES.length] + rnd(-10, 10), c = hsl2rgb(h, 1, 0.52), v = 0.85 + Math.random() * 0.4; return [c[0] * v, c[1] * v, c[2] * v]; };
     function splat(x, y, dx, dy, col, k, amt) {
+      if (!Number.isFinite(x + y + dx + dy + col[0] + col[1] + col[2])) return;
       const ar = canvas.width / canvas.height, rad = 0.0026 * (ar > 1 ? ar : 1) * (k || 1);
       pass('splat', { src: vel.r }, { ar, rad, at: [x, y], val: [dx, dy, 0] }, vel.w); vel.swap();
       const A = 0.15 * (amt || 1); pass('splat', { src: dye.r }, { ar, rad, at: [x, y], val: [col[0] * A, col[1] * A, col[2] * A] }, dye.w); dye.swap();
@@ -191,7 +192,7 @@
       burst(t) { for (let i = 0; i < 6; i++) { const a = i / 6 * 6.28 + rnd(-0.3, 0.3); splat(0.5 + Math.cos(a) * 0.05, 0.38 + Math.sin(a) * 0.05, Math.cos(a) * 1300, Math.sin(a) * 1300, color(t + i), 1.5, 6); } },
       performanceFrame(t, dt, energy, bass, mids) {
         const clamp = (v, a=0, b=1) => Math.max(a, Math.min(b, v));
-        const E = clamp(energy), B = clamp(bass), M = clamp(mids);
+        const E = clamp(energy || 0), B = clamp(bass || 0), M = clamp(mids || 0);
         const rise = Math.max(0, B - (state.prevBass || 0));
         const beat = clamp(rise * 2.4 + Math.max(0, E - (state.prevEnergy || 0)) * 1.1);
         state.prevBass = B; state.prevEnergy = E;
@@ -240,7 +241,7 @@
         const gestureTime = t * 0.72;
         for (const i of order) {
           const [x, y] = points[i];
-          const huePos = (t * 0.52 + i * 0.82 + B * 0.55) % palette.length;
+          const huePos = (((t * 0.52 + i * 0.82 + B * 0.55) % palette.length) + palette.length) % palette.length;
           const pi = Math.floor(huePos), frac = huePos - pi;
           const hue = palette[pi] * (1 - frac) + palette[(pi + 1) % palette.length] * frac
                     + 5 * Math.sin(t * 0.9 + i);
@@ -407,7 +408,7 @@
       const startedAt = performance.now();
       await new Promise((resolve) => {
         const draw = (now) => {
-          const elapsed = ((now || performance.now()) - startedAt) / 1000;
+          const elapsed = Math.max(0, ((now || performance.now()) - startedAt) / 1000);
           if (elapsed < 15) perfRAF = requestAnimationFrame(draw);   // schedule first: an error below can no longer stall the loop
           try {
             let energy = 0.25, bass = 0.2, mids = 0.25;
