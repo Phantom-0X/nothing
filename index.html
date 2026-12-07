@@ -181,26 +181,58 @@
       up() { state.last = null; },
       burst(t) { for (let i = 0; i < 6; i++) { const a = i / 6 * 6.28 + rnd(-0.3, 0.3); splat(0.5 + Math.cos(a) * 0.05, 0.38 + Math.sin(a) * 0.05, Math.cos(a) * 1300, Math.sin(a) * 1300, color(t + i), 1.5, 6); } },
       performanceFrame(t, dt, energy, bass, mids) {
-        state.performance = true;
+        // Recreate the original two-pointer interaction: the two virtual touch
+        // points are fed through the SAME move() path used by real fingers.
+        // Because move() shares its previous point, alternating the two
+        // touches produces the characteristic crossing/meeting ink currents.
         const beat = Math.max(0, Math.min(1, bass));
-        const swell = Math.max(0, Math.min(1, energy));
-        const pulse = 0.5 + 0.5 * Math.sin(t * 2.4);
-        const w = 0.13 + mids * 0.045;
-        for (let i = 0; i < 2; i++) {
-          const dir = i === 0 ? 1 : -1;
-          const phase = t * (1.05 + beat * 0.42) + i * Math.PI;
-          const x = 0.5 + dir * (0.19 + w * Math.sin(phase * 0.72)) + 0.035 * Math.sin(phase * 1.7);
-          const y = 0.5 + 0.30 * Math.sin(phase) + 0.055 * Math.sin(phase * 2.1 + i);
-          const prev = state.trails[i];
-          if (prev) {
-            const dx = (x - prev.x) * 5200 * (1 + beat * 1.15 + swell * 0.45);
-            const dy = (y - prev.y) * 5200 * (1 + beat * 1.15 + swell * 0.45);
-            const col = hsl2rgb((326 + i * 24 + mids * 26 + t * 7) % 360, 0.88, 0.55);
-            splat(x, y, dx, dy, col, 0.48 + swell * 0.16, 0.30 + swell * 0.28);
-          }
-          state.trails[i] = {x, y};
-        }
-        step(Math.min(dt, 0.0166)); pass('show', { dye: dye.r }, { t: t % 7, px: dye.r.px }, null);
+        const midsLevel = Math.max(0, Math.min(1, mids));
+        const loudness = Math.max(0, Math.min(1, energy));
+
+        // Three gesture phrases across the 15-second track:
+        // opening pinch/expansion, orbiting rotation, then a faster mixed flow.
+        const phrase = t < 4.6 ? 0 : (t < 10.1 ? 1 : 2);
+        const phraseBlend = phrase === 0
+          ? Math.sin((t / 4.6) * Math.PI)
+          : phrase === 1
+            ? 0.72 + 0.28 * Math.sin((t - 4.6) * 1.05)
+            : 0.82 + 0.18 * Math.sin((t - 10.1) * 1.8);
+
+        // Audio energy changes the gesture speed, spread and rotation.
+        const rotationSpeed = (phrase === 0 ? 0.52 : phrase === 1 ? 1.05 : 1.42)
+          + beat * 1.05 + midsLevel * 0.42;
+        const angle = t * rotationSpeed + 0.35 * Math.sin(t * 0.7);
+        const pinch = 0.105
+          + 0.105 * (0.5 + 0.5 * Math.sin(t * (phrase === 0 ? 1.15 : 1.75) + 0.5))
+          + beat * 0.035 + loudness * 0.025;
+        const radius = pinch * (phrase === 0 ? 0.78 : phrase === 1 ? 1.0 : 1.12);
+
+        // A gentle drifting centre keeps the movement from looking like a
+        // fixed spinner. Bass adds a small impulse to the gesture.
+        const cx = 0.5 + 0.075 * Math.sin(t * 0.43) + 0.018 * Math.sin(t * 1.3);
+        const cy = 0.5 + 0.085 * Math.cos(t * 0.37) + 0.018 * Math.sin(t * 0.9);
+        const wobble = 0.025 + midsLevel * 0.025;
+        const p1 = {
+          x: cx + Math.cos(angle) * radius + Math.sin(t * 2.0) * wobble,
+          y: cy + Math.sin(angle) * radius * 1.42 + Math.cos(t * 1.55) * wobble
+        };
+        const p2 = {
+          x: cx - Math.cos(angle) * radius - Math.sin(t * 1.72 + 0.8) * wobble,
+          y: cy - Math.sin(angle) * radius * 1.42 - Math.cos(t * 1.38 + 0.6) * wobble
+        };
+
+        // On stronger beats, briefly widen the pinch and increase the
+        // movement velocity, just as a quicker finger gesture would.
+        const beatKick = 1 + beat * 0.85 + loudness * 0.28;
+        const oldLast = state.last;
+        const originalMove = this.move;
+        originalMove.call(this, p1.x, p1.y, t);
+        originalMove.call(this, p2.x, p2.y, t);
+        // Restore the shared last point naturally at the second finger.
+        state.lastMove = t;
+
+        step(Math.min(dt, 0.0166));
+        pass('show', { dye: dye.r }, { t: t % 7, px: dye.r.px }, null);
       },
       frame(t, dt) {
         if (!state.performance && t - state.lastMove > 2.2 && t > state.nextAuto) { state.nextAuto = t + rnd(0.9, 1.7); const a = rnd(0, 6.28); const nb = Math.random() < 0.35; splat(nb ? rnd(0.3, 0.7) : rnd(0.12, 0.88), nb ? rnd(0.06, 0.18) : rnd(0.15, 0.85), Math.cos(a) * 1300, Math.sin(a) * 1300, color(t), 1.3, 5); }
@@ -228,6 +260,7 @@
   window.__stopHome = () => { running = false; if (ink) { ink.stop(); ink = null; } };
   window.__inkBurst = () => { if (ink) ink.burst(t); };
   window.__drawInkPerformance = (pt, dt, energy, bass, mids) => { if (ink) ink.performanceFrame(pt, dt, energy, bass, mids); };
+  window.__resetInkGesture = () => { if (ink) ink.up(); };
 
   // pointer: moves the ink
   const norm = (e) => [e.clientX / innerWidth, 1 - e.clientY / innerHeight];
