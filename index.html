@@ -17,20 +17,22 @@
   #ink { z-index: 0; opacity: 0; transition: opacity 2s ease; }
   #ink.live, #ink.fallback { opacity: 1; }
   #ink.fallback { background: radial-gradient(circle at 50% 40%, #2a0a3a, #07020f 70%); }
-  #ascii { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; z-index: 1; pointer-events: none; mix-blend-mode: screen; filter: brightness(1.5); opacity: 0; transition: opacity 1.6s ease .3s; }
-  #ascii.ready { opacity: 1; }
 
   .cta { position: fixed; z-index: 6; left: 50%; bottom: calc(var(--safe-b) + 7vh); transform: translateX(-50%); border: 0; background: none; cursor: pointer; outline: none;
-    opacity: 0; animation: rise 1.6s ease 1.6s forwards; }
+    opacity: 0; animation: rise 1.6s ease 1.2s forwards, floaty 5.5s ease-in-out 2.8s infinite; }
   @keyframes rise { to { opacity: 1; } }
+  @keyframes floaty { 0%, 100% { transform: translateX(-50%) translateY(0); } 50% { transform: translateX(-50%) translateY(-7px); } }
+  .cta::before { content: ''; position: absolute; inset: -46px -64px; border-radius: 50%; pointer-events: none; z-index: -1;
+    background: radial-gradient(closest-side, rgba(255, 60, 130, .38), rgba(255, 60, 130, 0)); filter: blur(10px); animation: bloom 3.4s ease-in-out infinite; }
+  @keyframes bloom { 0%, 100% { opacity: .55; transform: scale(.92); } 50% { opacity: 1; transform: scale(1.08); } }
   .cta .ring { position: absolute; inset: 0; border-radius: 999px; border: 1px solid rgba(255, 130, 170, .75); pointer-events: none; animation: ping 2.8s ease-out infinite; }
   .cta .ring.r2 { animation-delay: 1.4s; }
   @keyframes ping { 0% { transform: scale(1); opacity: .7; } 100% { transform: scale(1.55, 1.9); opacity: 0; } }
-  .cta .inner { position: relative; display: inline-flex; align-items: center; gap: 12px; padding: 16px 38px; border-radius: 999px; overflow: hidden;
-    font: 600 14px/1 'Inter', sans-serif; letter-spacing: .26em; text-transform: uppercase; color: #fff; border: 1px solid transparent;
+  .cta .inner { position: relative; display: inline-flex; align-items: center; gap: 12px; padding: 19px 50px; border-radius: 999px; overflow: hidden;
+    font: 600 15px/1 'Inter', sans-serif; letter-spacing: .32em; text-transform: uppercase; color: #fff; border: 1px solid transparent;
     background: linear-gradient(135deg, #e0185a, #8e0f41) padding-box, linear-gradient(110deg, #ffb8cc, #fff, #ff4d84, #fff, #ffb8cc) border-box;
     background-size: 100% 100%, 250% 100%; animation: borderSheen 5s linear infinite;
-    box-shadow: 0 10px 38px rgba(255, 40, 100, .5), 0 0 46px rgba(255, 70, 130, .32), inset 0 0 18px rgba(255, 190, 210, .22);
+    box-shadow: 0 10px 38px rgba(255, 40, 100, .5), 0 0 46px rgba(255, 70, 130, .32), inset 0 0 18px rgba(255, 190, 210, .22), inset 0 2px 0 rgba(255, 255, 255, .35);
     text-shadow: 0 0 12px rgba(255, 150, 190, .9); transition: transform .2s cubic-bezier(.2, .8, .2, 1), box-shadow .3s ease; }
   @keyframes borderSheen { from { background-position: 0 0, 0 0; } to { background-position: 0 0, 250% 0; } }
   .cta .inner::after { content: ''; position: absolute; top: 0; bottom: 0; left: -45%; width: 28%; transform: skewX(-20deg); pointer-events: none;
@@ -57,13 +59,12 @@
   #stageFrame { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: block; background: #000; visibility: hidden; }
   #curtain { position: absolute; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity .7s ease; }
   #curtain.on { opacity: 1; pointer-events: auto; }
-  body.away #ink, body.away #ascii, body.away .cta, body.away #sound { display: none; }
-  @media (prefers-reduced-motion: reduce) { .cta { animation-duration: .01s; animation-delay: 0s; } .cta .ring, .cta .inner, .cta .inner::after, .cta svg.sp { animation: none; } }
+  body.away #ink, body.away .cta, body.away #sound { display: none; }
+  @media (prefers-reduced-motion: reduce) { .cta { animation-duration: .01s; animation-delay: 0s; } .cta, .cta::before, .cta .ring, .cta .inner, .cta .inner::after, .cta svg.sp { animation: none; opacity: 1; } }
 </style>
 </head>
 <body>
 <canvas id="ink" aria-hidden="true"></canvas>
-<iframe id="ascii" title="" aria-hidden="true" tabindex="-1"></iframe>
 
 <button class="cta" id="enter" type="button" aria-label="Enter">
   <span class="ring"></span><span class="ring r2"></span>
@@ -178,7 +179,7 @@
       up() { state.last = null; },
       burst(t) { for (let i = 0; i < 6; i++) { const a = i / 6 * 6.28 + rnd(-0.3, 0.3); splat(0.5 + Math.cos(a) * 0.05, 0.38 + Math.sin(a) * 0.05, Math.cos(a) * 1300, Math.sin(a) * 1300, color(t + i), 1.5, 6); } },
       frame(t, dt) {
-        if (t - state.lastMove > 2.2 && t > state.nextAuto) { state.nextAuto = t + rnd(0.9, 1.7); const a = rnd(0, 6.28); splat(rnd(0.12, 0.88), rnd(0.15, 0.85), Math.cos(a) * 1300, Math.sin(a) * 1300, color(t), 1.3, 5); }
+        if (t - state.lastMove > 2.2 && t > state.nextAuto) { state.nextAuto = t + rnd(0.9, 1.7); const a = rnd(0, 6.28); const nb = Math.random() < 0.35; splat(nb ? rnd(0.3, 0.7) : rnd(0.12, 0.88), nb ? rnd(0.06, 0.18) : rnd(0.15, 0.85), Math.cos(a) * 1300, Math.sin(a) * 1300, color(t), 1.3, 5); }
         step(Math.min(dt, 0.0166)); pass('show', { dye: dye.r }, { t: t % 7, px: dye.r.px }, null);
       },
       stop() { try { const e = gl.getExtension('WEBGL_lose_context'); if (e) e.loseContext(); } catch (e) {} }
@@ -186,7 +187,6 @@
   }
 
 
-  const asciiFrame = $('ascii');
   let ink = null, running = false, raf = 0, last = 0, t = 0;
   function loop(now) {
     raf = requestAnimationFrame(loop);
@@ -198,21 +198,16 @@
     const old = $('ink'), fresh = document.createElement('canvas'); fresh.id = 'ink'; fresh.setAttribute('aria-hidden', 'true'); old.replaceWith(fresh);
     fresh.width = Math.floor(innerWidth * Math.min(DPR, 1.25)); fresh.height = Math.floor(innerHeight * Math.min(DPR, 1.25));
     ink = createInk(fresh); if (ink) fresh.classList.add('live'); else fresh.classList.add('fallback');
-    asciiFrame.classList.remove('ready'); asciiFrame.onload = () => asciiFrame.classList.add('ready'); asciiFrame.src = 'ascii.html';
     running = true;
   }
   window.__startHome = () => { cancelAnimationFrame(raf); boot(); last = performance.now(); raf = requestAnimationFrame(loop); };
-  window.__stopHome = () => { running = false; if (ink) { ink.stop(); ink = null; } asciiFrame.onload = null; asciiFrame.src = 'about:blank'; };
+  window.__stopHome = () => { running = false; if (ink) { ink.stop(); ink = null; } };
   window.__inkBurst = () => { if (ink) ink.burst(t); };
 
-  // pointer: moves the ink here, and is passed on to the portrait so its eyes and ripples respond
-  function pass(type, e) {
-    try { const w = asciiFrame.contentWindow; if (!w || !w.document.body) return;
-      w.document.body.dispatchEvent(new w.PointerEvent(type, { clientX: e.clientX, clientY: e.clientY, pointerType: e.pointerType, pointerId: 1, isPrimary: true, bubbles: true })); } catch (err) {}
-  }
+  // pointer: moves the ink
   const norm = (e) => [e.clientX / innerWidth, 1 - e.clientY / innerHeight];
-  addEventListener('pointermove', (e) => { pass('pointermove', e); if (ink && !window.__frozen) { const [x, y] = norm(e); ink.move(x, y, t); } });
-  addEventListener('pointerdown', (e) => { pass('pointerdown', e); if (ink) { ink.up(); const [x, y] = norm(e); ink.move(x, y, t); } });
+  addEventListener('pointermove', (e) => { if (ink && !window.__frozen) { const [x, y] = norm(e); ink.move(x, y, t); } });
+  addEventListener('pointerdown', (e) => { if (ink) { ink.up(); const [x, y] = norm(e); ink.move(x, y, t); } });
   addEventListener('pointerup', () => { if (ink) ink.up(); });
   addEventListener('resize', () => { if (ink) ink.resize(); });
   window.__startHome();
