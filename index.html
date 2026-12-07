@@ -222,29 +222,15 @@
             // drawing, so the trails stretch into delicate fluid ribbons.
             const hue = [345, 322, 300, 270, 330, 42][(Math.floor(t * 0.16 + i) % 6)];
             const col = hsl2rgb(hue, 0.82, 0.53);
-            splat(x, y, dx * 6500 * velocity, dy * 6500 * velocity,
-              col, 0.43, 0.42 + E * 0.18);
+            splat(x, y, dx * 9300 * velocity, dy * 9300 * velocity,
+              col, 0.22, 0.13 + E * 0.07);
           }
           state.multiLast[i] = { x, y };
         }
         state.multiLast.length = fingerCount;
 
-        // Sparse, compact accents on stronger beats. Keep them small and
-        // let the fluid carry them into the wave instead of making fireworks.
-        if (beat > 0.48 && t - (state.lastBurst || -10) > 0.72) {
-          state.lastBurst = t;
-          const bx = cx + Math.sin(a * 0.7) * spread * 0.55;
-          const by = cy + Math.cos(a * 0.7) * spread * 0.7;
-          for (let i = 0; i < 5; i++) {
-            const q = a + i * Math.PI * 2 / 5;
-            const hue = [345, 322, 300, 270, 330][i];
-            splat(clamp(bx + Math.cos(q) * 0.012, 0.02, 0.98),
-              clamp(by + Math.sin(q) * 0.015, 0.02, 0.98),
-              Math.cos(q) * (620 + beat * 520),
-              Math.sin(q) * (620 + beat * 520),
-              hsl2rgb(hue, 0.8, 0.54), 0.68, 1.0 + beat * 0.65);
-          }
-        }
+        // Let the continuous multi-finger velocity field create the accents.
+        // No radial beat splashes: they produce blobs instead of fine seams.
 
         step(Math.min(dt, 0.0166));
         pass('show', { dye: dye.r }, { t: t % 7, px: dye.r.px }, null);
